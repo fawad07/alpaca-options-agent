@@ -3,12 +3,11 @@
 Auto-written by the agent on **every** cloud run. Proof it ran, and an
 honest record of what it decided — including days with no trades.
 
-- **Runs logged:** 405  (70 during market hours)
+- **Runs logged:** 406  (70 during market hours)
 - **Trades placed:** 31   ·   **Positions closed:** 28
 
 | Time (ET) | Assets | Market | Equity | Open | New | Exits | What happened |
 |---|---|---|---|---|---|---|---|
-| 2026-11-12 14:07 | option+crypto | open | $100,923 | 6 | 0 | 0 | 6 signal(s) ranked but none opened (cap full / risk gate / no contract) |
 | 2026-11-12 19:34 | option+crypto | closed | $100,709 | 6 | 0 | 0 | no signal — nothing actionable across options + crypto |
 | 2026-11-13 02:17 | option+crypto | closed | $100,343 | 6 | 0 | 0 | no signal — nothing actionable across options + crypto |
 | 2026-11-13 10:30 | option+crypto | open | $101,449 | 6 | 2 | 2 | BOUGHT 1x GOOGL put; 1x QQQ put; closed 2 position(s) |
@@ -68,4 +67,5 @@ honest record of what it decided — including days with no trades.
 | 2026-11-29 20:12 | crypto | closed | $104,312 | 1 | 0 | 0 | no signal — nothing actionable across options + crypto |
 | 2026-11-30 04:58 | crypto | closed | $104,312 | 1 | 0 | 0 | no signal — nothing actionable across options + crypto |
 | 2026-11-30 18:12 | crypto | closed | $100,742 | 1 | 0 | 0 | no signal — nothing actionable across options + crypto |
+| 2026-12-01 06:55 | crypto | closed | $100,742 | 1 | 0 | 0 | no signal — nothing actionable across options + crypto |
 
