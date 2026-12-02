@@ -1,10 +1,10 @@
-# Stats snapshot — 2026-12-01 10:04
+# Stats snapshot — 2026-12-02 16:56
 
-- **Equity:** $102,479.39  ·  **Total P&L:** +2,479.39 (+2.48%)
-- **Realized:** $+5,448.00  ·  **Unrealized:** $-2,968.61  ·  **Cash:** $19,152.39
+- **Equity:** $99,715.89  ·  **Total P&L:** -284.11 (-0.28%)
+- **Realized:** $+5,448.00  ·  **Unrealized:** $-5,732.11  ·  **Cash:** $19,152.39
 - **Open positions:** 5
 - **Closed round-trips:** 40  (W 17 / L 23, win rate 42%, profit factor 1.27)
-- **Journal:** 154 rows · 75 market-hours cycles · 48 entries · 40 exits · 240 signal-level gate blocks
+- **Journal:** 155 rows · 75 market-hours cycles · 48 entries · 40 exits · 240 signal-level gate blocks
 - **Equity path:** first $100,000 · peak $103,909 · trough $93,193 · last $103,909
 - **Window:** 2026-09-01 10:20 → 2026-11-13 15:27 ET
 
