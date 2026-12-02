@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Risk Gate autopilot — hands-off market-hours backstop (launchd LaunchAgent).
+  Fires ~/.riskgate/autopilot_once.sh every hour on the hour. That script fires
+  account B (crypto 24/7) every time and account A only during ET market hours,
+  so the first in-window fire each weekday liquidates B's legacy options and
+  keeps both accounts trading on a reliable cadence — no terminal, no manual
+  start, and no dependence on the human catching the ET window.
+
+  IMPORTANT (macOS TCC): the script and its log live OUTSIDE ~/Desktop, because
+  launchd is not allowed to read the protected Desktop folder. The script talks
+  to GitHub with an explicit `-R <repo>`, so it needs no local checkout.
+
+  Install (done by the session, repeatable):
+    mkdir -p ~/.riskgate ~/Library/Logs
+    cp autopilot_once.sh ~/.riskgate/ && chmod +x ~/.riskgate/autopilot_once.sh
+    cp deploy/com.riskgate.autopilot.plist ~/Library/LaunchAgents/
+    launchctl bootout  gui/$(id -u)/com.riskgate.autopilot 2>/dev/null
+    launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.riskgate.autopilot.plist
+  Run once now:   launchctl kickstart -k gui/$(id -u)/com.riskgate.autopilot
+  Stop/remove:    launchctl bootout gui/$(id -u)/com.riskgate.autopilot
+                  rm ~/Library/LaunchAgents/com.riskgate.autopilot.plist
+  Watch:          tail -f ~/Library/Logs/riskgate-autopilot.log
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.riskgate.autopilot</string>
+
+  <key>ProgramArguments</key>
+  <array>
+    <string>/Users/fawad/.riskgate/autopilot_once.sh</string>
+  </array>
+
+  <!-- fire at minute 0 of every hour (Hour unspecified = every hour, 24/7) -->
+  <key>StartCalendarInterval</key>
+  <array>
+    <dict><key>Minute</key><integer>0</integer></dict>
+  </array>
+
+  <!-- launchd starts with a bare PATH; give it gh + git locations -->
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+  </dict>
+
+  <key>StandardOutPath</key>
+  <string>/Users/fawad/Library/Logs/riskgate-autopilot.log</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/fawad/Library/Logs/riskgate-autopilot.log</string>
+
+  <!-- don't fire on load; wait for the next scheduled hour -->
+  <key>RunAtLoad</key>
+  <false/>
+</dict>
+</plist>
