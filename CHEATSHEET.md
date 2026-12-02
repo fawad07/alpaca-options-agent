@@ -1,0 +1,89 @@
+# 🛡️ Risk Gate — Command Cheatsheet
+
+Everything runs through **`./run.sh`**. Run it with no arguments to get a menu,
+or pass a command directly. All of this is **paper money** — nothing here can
+touch real funds.
+
+Two accounts:
+- **A** = stable, options-only (the clean research account — never withdrawn from)
+- **B** = experimental, options + crypto (BTC/ETH/SOL/LTC)
+
+---
+
+## Everyday checks (read-only, safe to run anytime)
+
+```bash
+./run.sh status      # cloud runs + both journals + A-vs-B P&L  (the big overview)
+./run.sh compare     # A vs B side by side
+./run.sh results     # single-account P&L
+./run.sh market      # is the stock market open or closed right now?
+```
+
+## See it in a browser
+
+```bash
+./run.sh dashboard   # live web UI + equity chart → http://localhost:8095  (Ctrl-C to stop)
+```
+
+## Make the agent trade now (forces a cloud run)
+
+```bash
+./run.sh trade b     # just Account B (crypto trades 24/7)
+./run.sh trade a     # just Account A (only does anything when the market is open)
+./run.sh trade both  # both  (same as: ./run.sh trade)
+```
+
+## Keep it running on its own (local backstop)
+
+```bash
+./run.sh autopilot            # fires every hour: B always, A only in market hours
+./run.sh autopilot 1800       # same, but every 1800s (30 min) — pass any number of seconds
+caffeinate -i ./run.sh autopilot   # ↑ but stops the Mac from sleeping while it runs
+```
+Ctrl-C to stop autopilot. Your Mac must stay awake for it to keep firing.
+
+---
+
+## 💸 Cash-out rehearsal (Account B only, paper)
+
+Practice withdrawing money the honest way: it shows the facts + an **estimated**
+tax, then you decide. It never says an amount is "safe" and never gives tax advice.
+
+```bash
+./run.sh cashout facts   b          # read-only snapshot: equity, free cash, profit, etc.
+./run.sh cashout preview b 2500     # read-only: what $2,500 would do (sell anything? tax? after-tax?)
+./run.sh cashout execute b 2500 --yes   # ACTS: records the withdrawal (sells only if needed)
+```
+
+- `facts` and `preview` change **nothing** — run them as much as you like.
+- `execute` needs `--yes` and actually records it to the ledger (`withdrawals-B.csv`).
+- Add `--rate 0.30` to any of them to try a different tax rate (default assumed **24%**).
+- A withdrawal here shrinks what the agent trades on B (it sizes off *working equity* =
+  actual equity − total withdrawn). Account A is never affected.
+
+**Dashboard version** (the 💸 button) is **off by default**. Turn it on just for that launch:
+```bash
+ENABLE_CASHOUT=1 ./run.sh dashboard
+```
+
+**Undo the current rehearsal's effect on the agent:** set B's `withdrawn` back to `0`
+in `cashout_state.json`. That puts B back to sizing off its full equity.
+
+---
+
+## Quick reference
+
+| I want to… | Command |
+|---|---|
+| See everything at a glance | `./run.sh status` |
+| Compare A vs B | `./run.sh compare` |
+| Open the web dashboard | `./run.sh dashboard` |
+| Trade Account B now | `./run.sh trade b` |
+| Trade Account A now | `./run.sh trade a` |
+| Trade both now | `./run.sh trade` |
+| Run on a timer | `./run.sh autopilot` |
+| Check a withdrawal (safe) | `./run.sh cashout preview b <amount>` |
+| Record a withdrawal | `./run.sh cashout execute b <amount> --yes` |
+| Is the market open? | `./run.sh market` |
+
+Tip: just run **`./run.sh`** with nothing after it for a numbered menu.
