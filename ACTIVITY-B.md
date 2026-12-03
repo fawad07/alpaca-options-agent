@@ -3,12 +3,11 @@
 Auto-written by the agent on **every** cloud run. Proof it ran, and an
 honest record of what it decided — including days with no trades.
 
-- **Runs logged:** 424  (70 during market hours)
+- **Runs logged:** 425  (70 during market hours)
 - **Trades placed:** 31   ·   **Positions closed:** 28
 
 | Time (ET) | Assets | Market | Equity | Open | New | Exits | What happened |
 |---|---|---|---|---|---|---|---|
-| 2026-11-17 16:54 | option+crypto | closed | $103,136 | 5 | 0 | 0 | no signal — nothing actionable across options + crypto |
 | 2026-11-17 22:29 | option+crypto | closed | $103,136 | 5 | 0 | 0 | no signal — nothing actionable across options + crypto |
 | 2026-11-18 07:14 | option+crypto | closed | $103,136 | 5 | 0 | 0 | no signal — nothing actionable across options + crypto |
 | 2026-11-18 15:43 | option+crypto | open | $102,514 | 6 | 2 | 1 | BOUGHT 1x GOOGL put; 1x AAPL call; closed 1 position(s) |
@@ -68,4 +67,5 @@ honest record of what it decided — including days with no trades.
 | 2026-12-03 05:00 | crypto | closed | $100,061 | 1 | 0 | 0 | no signal — nothing actionable across options + crypto |
 | 2026-12-03 06:00 | crypto | closed | $100,061 | 1 | 0 | 0 | no signal — nothing actionable across options + crypto |
 | 2026-12-03 07:00 | crypto | closed | $100,061 | 1 | 0 | 0 | no signal — nothing actionable across options + crypto |
+| 2026-12-03 07:51 | crypto | closed | $99,872 | 1 | 0 | 0 | no signal — nothing actionable across options + crypto |
 
