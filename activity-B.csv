@@ -427,3 +427,4 @@ timestamp_et,account,assets,market,equity,open_positions,new_trades,exits,summar
 2026-12-03 08:00,B,crypto,closed,99932.26,1,0,0,no signal — nothing actionable across options + crypto
 2026-12-03 09:00,B,crypto,closed,99821.26,1,0,0,no signal — nothing actionable across options + crypto
 2026-12-03 10:00,B,crypto,open,99659.26,1,0,5,closed 5 position(s); no signal — nothing actionable across options + crypto
+2026-12-03 11:00,B,crypto,open,99659.13,1,0,0,no signal — nothing actionable across options + crypto
