@@ -1,12 +1,12 @@
-# Stats snapshot — 2026-12-02 17:00
+# Stats snapshot — 2026-12-03 21:10
 
-- **Equity:** $99,993.26  ·  **Total P&L:** -6.74 (-0.01%)
-- **Realized:** $+8,281.05  ·  **Unrealized:** $-8,287.79  ·  **Cash:** $97,164.26
-- **Open positions:** 6
-- **Closed round-trips:** 28  (W 17 / L 11, win rate 61%, profit factor 2.02)
-- **Journal:** 408 rows · 70 market-hours cycles · 31 entries · 28 exits · 1182 signal-level gate blocks
-- **Equity path:** first $99,904 · peak $111,112 · trough $96,276 · last $105,412
-- **Window:** 2026-09-14 14:06 → 2026-11-25 15:38 ET
+- **Equity:** $99,659.13  ·  **Total P&L:** -340.87 (-0.34%)
+- **Realized:** $+2,617.05  ·  **Unrealized:** $-2,957.92  ·  **Cash:** $99,659.13
+- **Open positions:** 1
+- **Closed round-trips:** 33  (W 17 / L 16, win rate 52%, profit factor 1.19)
+- **Journal:** 434 rows · 76 market-hours cycles · 31 entries · 33 exits · 1182 signal-level gate blocks
+- **Equity path:** first $99,904 · peak $111,112 · trough $96,276 · last $99,659
+- **Window:** 2026-09-14 14:06 → 2026-12-03 15:00 ET
 
 ## Closed round-trips
 | Contract | Buy | Sell | Return | P&L |
@@ -38,7 +38,12 @@
 | MSFT261211C00535000 | $18.05 | $4.90 | -72.9% | $-1,315 |
 | GOOGL261211P00295000 | $10.85 | $19.00 | +75.1% | $+815 |
 | QQQ261211P00675000 | $18.76 | $33.01 | +76.0% | $+1,425 |
+| GOOGL261218P00285000 | $12.20 | $5.95 | -51.2% | $-625 |
+| AAPL261218C00350000 | $12.00 | $4.65 | -61.2% | $-1,470 |
+| GOOGL261218P00280000 | $11.90 | $4.25 | -64.3% | $-765 |
 | SPY261218P00720000 | $17.79 | $28.92 | +62.6% | $+1,113 |
+| GOOGL261218P00275000 | $13.10 | $3.00 | -77.1% | $-1,010 |
+| SPY261218P00701000 | $20.39 | $2.45 | -88.0% | $-1,794 |
 
 ## Full fill ledger
 ```
@@ -117,4 +122,9 @@
 2026-11-20 17:17  SELL 1.0x SPY261218P00720000 @ $28.92
 2026-11-20 17:17  BUY  1.0x GOOGL261218P00275000 @ $13.10
 2026-11-20 17:17  BUY  1.0x SPY261218P00701000 @ $20.39
+2026-12-03 15:00  SELL 1.0x GOOGL261218P00275000 @ $3.00
+2026-12-03 15:00  SELL 2.0x AAPL261218C00350000 @ $4.65
+2026-12-03 15:00  SELL 1.0x GOOGL261218P00285000 @ $5.95
+2026-12-03 15:00  SELL 1.0x GOOGL261218P00280000 @ $4.25
+2026-12-03 15:00  SELL 1.0x SPY261218P00701000 @ $2.45
 ```
