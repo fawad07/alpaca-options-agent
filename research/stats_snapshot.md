@@ -1,12 +1,12 @@
-# Stats snapshot — 2026-12-02 16:56
+# Stats snapshot — 2026-12-03 21:05
 
-- **Equity:** $99,715.89  ·  **Total P&L:** -284.11 (-0.28%)
-- **Realized:** $+5,448.00  ·  **Unrealized:** $-5,732.11  ·  **Cash:** $19,152.39
+- **Equity:** $97,429.23  ·  **Total P&L:** -2,570.77 (-2.57%)
+- **Realized:** $+2,170.00  ·  **Unrealized:** $-4,740.77  ·  **Cash:** $16,512.23
 - **Open positions:** 5
-- **Closed round-trips:** 40  (W 17 / L 23, win rate 42%, profit factor 1.27)
-- **Journal:** 155 rows · 75 market-hours cycles · 48 entries · 40 exits · 240 signal-level gate blocks
-- **Equity path:** first $100,000 · peak $103,909 · trough $93,193 · last $103,909
-- **Window:** 2026-09-01 10:20 → 2026-11-13 15:27 ET
+- **Closed round-trips:** 42  (W 17 / L 25, win rate 40%, profit factor 1.09)
+- **Journal:** 162 rows · 82 market-hours cycles · 50 entries · 42 exits · 270 signal-level gate blocks
+- **Equity path:** first $100,000 · peak $103,909 · trough $93,193 · last $97,818
+- **Window:** 2026-09-01 10:20 → 2026-12-03 15:00 ET
 
 ## Closed round-trips
 | Contract | Buy | Sell | Return | P&L |
@@ -47,10 +47,12 @@
 | AMZN261204P00250000 | $8.80 | $2.81 | -68.1% | $-1,198 |
 | QQQ261204P00695000 | $17.35 | $47.66 | +174.7% | $+3,031 |
 | MSFT261204C00560000 | $16.65 | $7.55 | -54.7% | $-910 |
+| AAPL261204C00355000 | $8.70 | $0.16 | -98.2% | $-1,708 |
 | NVDA261204P00200000 | $9.30 | $22.50 | +141.9% | $+2,640 |
 | AAPL261204C00345000 | $11.60 | $15.25 | +31.5% | $+1,095 |
 | MSFT261204C00535000 | $19.55 | $7.50 | -61.6% | $-1,205 |
 | MSFT261204C00530000 | $19.90 | $9.55 | -52.0% | $-1,035 |
+| AAPL261211C00355000 | $9.35 | $1.50 | -84.0% | $-1,570 |
 
 ## Full fill ledger
 ```
@@ -142,4 +144,8 @@
 2026-11-11 20:09  BUY  2.0x AAPL261211C00355000 @ $9.35
 2026-11-13 20:27  SELL 3.0x AAPL261204C00345000 @ $15.25
 2026-11-13 20:27  BUY  1.0x QQQ261211P00680000 @ $18.20
+2026-12-03 15:00  SELL 2.0x AAPL261204C00355000 @ $0.16
+2026-12-03 15:00  SELL 2.0x AAPL261211C00355000 @ $1.50
+2026-12-03 15:00  BUY  1.0x SPY261231P00736000 @ $12.60
+2026-12-03 15:00  BUY  1.0x QQQ261231P00668000 @ $17.12
 ```
