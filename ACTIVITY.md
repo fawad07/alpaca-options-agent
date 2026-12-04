@@ -3,12 +3,11 @@
 Auto-written by the agent on **every** cloud run. Proof it ran, and an
 honest record of what it decided — including days with no trades.
 
-- **Runs logged:** 163  (82 during market hours)
-- **Trades placed:** 50   ·   **Positions closed:** 42
+- **Runs logged:** 164  (83 during market hours)
+- **Trades placed:** 51   ·   **Positions closed:** 43
 
 | Time (ET) | Market | Equity | Open | New | Exits | What happened |
 |---|---|---|---|---|---|---|
-| 2026-10-16 18:47 | closed | — | — | 0 | 0 | market closed — no action |
 | 2026-10-19 15:15 | open | $99,028 | 5 | 0 | 0 | 5 signal(s) ranked but none opened (cap full / risk gate / no contract) |
 | 2026-10-19 18:56 | closed | — | — | 0 | 0 | market closed — no action |
 | 2026-10-20 13:56 | open | $98,480 | 5 | 0 | 0 | 5 signal(s) ranked but none opened (cap full / risk gate / no contract) |
@@ -68,4 +67,5 @@ honest record of what it decided — including days with no trades.
 | 2026-12-03 14:00 | open | $97,792 | 5 | 0 | 0 | 5 signal(s) ranked but none opened (cap full / risk gate / no contract) |
 | 2026-12-03 15:00 | open | $97,818 | 5 | 0 | 0 | 5 signal(s) ranked but none opened (cap full / risk gate / no contract) |
 | 2026-12-04 03:47 | closed | — | — | 0 | 0 | market closed — no action |
+| 2026-12-04 10:00 | open | $100,952 | 5 | 1 | 1 | BOUGHT 1x SPY put; closed 1 position(s) |
 
