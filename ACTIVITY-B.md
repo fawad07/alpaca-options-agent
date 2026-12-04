@@ -3,12 +3,11 @@
 Auto-written by the agent on **every** cloud run. Proof it ran, and an
 honest record of what it decided — including days with no trades.
 
-- **Runs logged:** 460  (83 during market hours)
+- **Runs logged:** 461  (83 during market hours)
 - **Trades placed:** 31   ·   **Positions closed:** 33
 
 | Time (ET) | Assets | Market | Equity | Open | New | Exits | What happened |
 |---|---|---|---|---|---|---|---|
-| 2026-11-29 05:39 | crypto | closed | $104,312 | 1 | 0 | 0 | no signal — nothing actionable across options + crypto |
 | 2026-11-29 13:52 | crypto | closed | $104,312 | 1 | 0 | 0 | no signal — nothing actionable across options + crypto |
 | 2026-11-29 20:12 | crypto | closed | $104,312 | 1 | 0 | 0 | no signal — nothing actionable across options + crypto |
 | 2026-11-30 04:58 | crypto | closed | $104,312 | 1 | 0 | 0 | no signal — nothing actionable across options + crypto |
@@ -68,4 +67,5 @@ honest record of what it decided — including days with no trades.
 | 2026-12-04 14:00 | crypto | open | $99,659 | 1 | 0 | 0 | no signal — nothing actionable across options + crypto |
 | 2026-12-04 15:00 | crypto | open | $99,659 | 1 | 0 | 0 | no signal — nothing actionable across options + crypto |
 | 2026-12-04 16:00 | crypto | closed | $99,659 | 1 | 0 | 0 | no signal — nothing actionable across options + crypto |
+| 2026-12-04 17:00 | crypto | closed | $99,659 | 1 | 0 | 0 | no signal — nothing actionable across options + crypto |
 
