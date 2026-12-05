@@ -1,12 +1,12 @@
-# Stats snapshot — 2026-12-04 10:44
+# Stats snapshot — 2026-12-05 02:58
 
-- **Equity:** $96,884.10  ·  **Total P&L:** -3,115.90 (-3.12%)
-- **Realized:** $+2,170.00  ·  **Unrealized:** $-5,285.90  ·  **Cash:** $16,512.10
+- **Equity:** $101,687.05  ·  **Total P&L:** +1,687.05 (+1.69%)
+- **Realized:** $+3,680.00  ·  **Unrealized:** $-1,992.95  ·  **Cash:** $18,433.05
 - **Open positions:** 5
-- **Closed round-trips:** 42  (W 17 / L 25, win rate 40%, profit factor 1.09)
-- **Journal:** 163 rows · 82 market-hours cycles · 50 entries · 42 exits · 270 signal-level gate blocks
-- **Equity path:** first $100,000 · peak $103,909 · trough $93,193 · last $97,818
-- **Window:** 2026-09-01 10:20 → 2026-12-03 15:00 ET
+- **Closed round-trips:** 43  (W 18 / L 25, win rate 42%, profit factor 1.16)
+- **Journal:** 170 rows · 88 market-hours cycles · 51 entries · 43 exits · 295 signal-level gate blocks
+- **Equity path:** first $100,000 · peak $103,909 · trough $93,193 · last $101,230
+- **Window:** 2026-09-01 10:20 → 2026-12-04 15:00 ET
 
 ## Closed round-trips
 | Contract | Buy | Sell | Return | P&L |
@@ -52,6 +52,7 @@
 | AAPL261204C00345000 | $11.60 | $15.25 | +31.5% | $+1,095 |
 | MSFT261204C00535000 | $19.55 | $7.50 | -61.6% | $-1,205 |
 | MSFT261204C00530000 | $19.90 | $9.55 | -52.0% | $-1,035 |
+| QQQ261211P00691000 | $17.24 | $32.34 | +87.6% | $+1,510 |
 | AAPL261211C00355000 | $9.35 | $1.50 | -84.0% | $-1,570 |
 
 ## Full fill ledger
@@ -148,4 +149,6 @@
 2026-12-03 15:00  SELL 2.0x AAPL261211C00355000 @ $1.50
 2026-12-03 15:00  BUY  1.0x SPY261231P00736000 @ $12.60
 2026-12-03 15:00  BUY  1.0x QQQ261231P00668000 @ $17.12
+2026-12-04 15:00  SELL 1.0x QQQ261211P00691000 @ $32.34
+2026-12-04 15:00  BUY  1.0x SPY261231P00732000 @ $13.13
 ```
