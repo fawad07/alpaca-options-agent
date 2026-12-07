@@ -169,3 +169,4 @@ timestamp_et,market,equity,open_positions,new_trades,exits,summary
 2026-12-04 14:00,open,101208.05,5,0,0,5 signal(s) ranked but none opened (cap full / risk gate / no contract)
 2026-12-04 15:00,open,101229.55,5,0,0,5 signal(s) ranked but none opened (cap full / risk gate / no contract)
 2026-12-04 16:27,closed,,,,,market closed — no action
+2026-12-07 10:00,open,103703.92,5,3,3,BOUGHT 1x SPY put; 1x AAPL call; 1x NVDA put; closed 3 position(s)
