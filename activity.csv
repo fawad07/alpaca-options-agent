@@ -175,3 +175,4 @@ timestamp_et,market,equity,open_positions,new_trades,exits,summary
 2026-12-07 13:00,open,103752.72,5,0,0,5 signal(s) ranked but none opened (cap full / risk gate / no contract)
 2026-12-07 14:00,open,103829.72,5,1,1,BOUGHT 1x SPY put; closed 1 position(s)
 2026-12-07 15:00,open,103855.67,5,0,0,5 signal(s) ranked but none opened (cap full / risk gate / no contract)
+2026-12-07 21:55,closed,,,,,market closed — no action
