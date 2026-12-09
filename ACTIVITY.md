@@ -3,12 +3,11 @@
 Auto-written by the agent on **every** cloud run. Proof it ran, and an
 honest record of what it decided — including days with no trades.
 
-- **Runs logged:** 179  (96 during market hours)
+- **Runs logged:** 180  (96 during market hours)
 - **Trades placed:** 56   ·   **Positions closed:** 48
 
 | Time (ET) | Market | Equity | Open | New | Exits | What happened |
 |---|---|---|---|---|---|---|
-| 2026-10-28 14:48 | open | $98,499 | 5 | 0 | 0 | 3 signal(s) ranked but none opened (cap full / risk gate / no contract) |
 | 2026-10-28 18:54 | closed | — | — | 0 | 0 | market closed — no action |
 | 2026-10-29 14:56 | open | $99,569 | 5 | 1 | 1 | BOUGHT 1x AAPL call; closed 1 position(s) |
 | 2026-10-29 19:14 | closed | — | — | 0 | 0 | market closed — no action |
@@ -68,4 +67,5 @@ honest record of what it decided — including days with no trades.
 | 2026-12-07 21:55 | closed | — | — | 0 | 0 | market closed — no action |
 | 2026-12-08 10:00 | open | $103,519 | 5 | 0 | 0 | 6 signal(s) ranked but none opened (cap full / risk gate / no contract) |
 | 2026-12-08 11:00 | open | $103,797 | 5 | 0 | 0 | 6 signal(s) ranked but none opened (cap full / risk gate / no contract) |
+| 2026-12-08 19:01 | closed | — | — | 0 | 0 | market closed — no action |
 
