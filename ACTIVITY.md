@@ -3,12 +3,11 @@
 Auto-written by the agent on **every** cloud run. Proof it ran, and an
 honest record of what it decided — including days with no trades.
 
-- **Runs logged:** 182  (96 during market hours)
-- **Trades placed:** 56   ·   **Positions closed:** 48
+- **Runs logged:** 183  (97 during market hours)
+- **Trades placed:** 60   ·   **Positions closed:** 52
 
 | Time (ET) | Market | Equity | Open | New | Exits | What happened |
 |---|---|---|---|---|---|---|
-| 2026-10-29 19:14 | closed | — | — | 0 | 0 | market closed — no action |
 | 2026-10-30 14:33 | open | $95,923 | 5 | 2 | 2 | BOUGHT 1x AAPL call; 1x MSFT call; closed 2 position(s) |
 | 2026-10-30 18:38 | closed | — | — | 0 | 0 | market closed — no action |
 | 2026-11-02 17:17 | closed | — | — | 0 | 0 | market closed — no action |
@@ -68,4 +67,5 @@ honest record of what it decided — including days with no trades.
 | 2026-12-08 19:01 | closed | — | — | 0 | 0 | market closed — no action |
 | 2026-12-09 23:04 | closed | — | — | 0 | 0 | market closed — no action |
 | 2026-12-11 01:32 | closed | — | — | 0 | 0 | market closed — no action |
+| 2026-12-11 10:00 | open | $104,640 | 5 | 4 | 4 | BOUGHT 1x SPY put; 1x AAPL call; 1x MSFT put; 2x NVDA put; closed 4 position(s) |
 
