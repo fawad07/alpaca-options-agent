@@ -187,3 +187,4 @@ timestamp_et,market,equity,open_positions,new_trades,exits,summary
 2026-12-11 13:00,open,103942.94,5,0,0,5 signal(s) ranked but none opened (cap full / risk gate / no contract)
 2026-12-11 14:00,open,103713.94,5,0,0,5 signal(s) ranked but none opened (cap full / risk gate / no contract)
 2026-12-11 15:00,open,103645.94,5,0,0,5 signal(s) ranked but none opened (cap full / risk gate / no contract)
+2026-12-12 01:29,closed,,,,,market closed — no action
