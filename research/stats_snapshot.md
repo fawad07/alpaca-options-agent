@@ -1,12 +1,12 @@
-# Stats snapshot — 2026-12-11 11:00
+# Stats snapshot — 2026-12-12 11:19
 
-- **Equity:** $104,309.16  ·  **Total P&L:** +4,309.16 (+4.31%)
-- **Realized:** $+9,078.00  ·  **Unrealized:** $-4,768.84  ·  **Cash:** $24,875.16
+- **Equity:** $103,252.55  ·  **Total P&L:** +3,252.55 (+3.25%)
+- **Realized:** $+11,553.00  ·  **Unrealized:** $-8,300.45  ·  **Cash:** $26,675.55
 - **Open positions:** 5
-- **Closed round-trips:** 48  (W 23 / L 25, win rate 48%, profit factor 1.39)
-- **Journal:** 182 rows · 96 market-hours cycles · 56 entries · 48 exits · 322 signal-level gate blocks
-- **Equity path:** first $100,000 · peak $103,909 · trough $93,193 · last $103,797
-- **Window:** 2026-09-01 10:20 → 2026-12-08 11:00 ET
+- **Closed round-trips:** 52  (W 26 / L 26, win rate 50%, profit factor 1.49)
+- **Journal:** 189 rows · 102 market-hours cycles · 60 entries · 52 exits · 347 signal-level gate blocks
+- **Equity path:** first $100,000 · peak $104,640 · trough $93,193 · last $103,646
+- **Window:** 2026-09-01 10:20 → 2026-12-11 15:00 ET
 
 ## Closed round-trips
 | Contract | Buy | Sell | Return | P&L |
@@ -59,6 +59,10 @@
 | SPY261231P00736000 | $12.60 | $19.84 | +57.5% | $+724 |
 | QQQ261231P00668000 | $17.12 | $30.52 | +78.3% | $+1,340 |
 | SPY261231P00732000 | $13.13 | $20.33 | +54.8% | $+720 |
+| SPY270108P00723000 | $15.48 | $26.10 | +68.6% | $+1,062 |
+| AAPL270108C00350000 | $11.40 | $5.70 | -50.0% | $-570 |
+| SPY270108P00721000 | $15.77 | $26.25 | +66.5% | $+1,048 |
+| SPY270108P00720000 | $16.29 | $25.64 | +57.4% | $+935 |
 
 ## Full fill ledger
 ```
@@ -166,4 +170,12 @@
 2026-12-07 16:00  BUY  1.0x SPY270108P00721000 @ $15.77
 2026-12-07 19:00  SELL 1.0x SPY261231P00732000 @ $20.33
 2026-12-07 19:00  BUY  1.0x SPY270108P00720000 @ $16.29
+2026-12-11 15:00  SELL 1.0x AAPL270108C00350000 @ $5.70
+2026-12-11 15:00  SELL 1.0x SPY270108P00720000 @ $25.64
+2026-12-11 15:00  SELL 1.0x SPY270108P00721000 @ $26.25
+2026-12-11 15:00  SELL 1.0x SPY270108P00723000 @ $26.10
+2026-12-11 15:00  BUY  1.0x SPY270108P00703000 @ $17.33
+2026-12-11 15:00  BUY  1.0x AAPL270108C00340000 @ $11.15
+2026-12-11 15:00  BUY  1.0x MSFT270108P00440000 @ $19.10
+2026-12-11 15:00  BUY  2.0x NVDA270108P00125000 @ $9.05
 ```
