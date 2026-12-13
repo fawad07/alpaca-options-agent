@@ -16,7 +16,7 @@ agent** — that's where we can actually win. Zero real money at risk (paper onl
 - **All strategies must include options.**
 - Develop on any paper account, but **SUBMIT with a brand-new dedicated paper account**
   (reused accounts are disqualified); set it to **$100,000**; submit its **account ID**.
-- Deliverables: **public MIT-licensed GitHub repo**, cover image, **video**, **slides**,
+- Deliverables: **public Apache-2.0-licensed GitHub repo**, cover image, **video**, **slides**,
   demo URL, the account ID, the one-page write-up, and up to **5 social posts**.
 - Register on **lablab.ai AND the Discord**. Teams 1–6.
 
@@ -35,7 +35,7 @@ agent** — that's where we can actually win. Zero real money at risk (paper onl
 - Dev: use any paper account to build. **For submission**, create a **brand-new dedicated**
   Alpaca paper account, set balance to **$100,000**, and note its **account ID**.
 - Generate the submission account's paper API keys → copy `.env.example` to `.env`, paste them.
-- (Me, in parallel) **MIT LICENSE + local git repo** ready to push to a public GitHub repo.
+- (Me, in parallel) **Apache-2.0 LICENSE + local git repo** ready to push to a public GitHub repo.
 
 **Day 1 — Connect to Alpaca**
 - `pip install -r requirements.txt`; confirm `alpaca-py` connects to the paper account.
@@ -66,7 +66,7 @@ agent** — that's where we can actually win. Zero real money at risk (paper onl
 
 **Day 6.5 — Presentation assets (Presentation & Execution is a full criterion)**
 - Record a short **video demo** of the agent trading; build a **slide deck**.
-- Make a **cover image**; confirm the **public MIT GitHub repo** is pushed + demo URL works.
+- Make a **cover image**; confirm the **public Apache-2.0 GitHub repo** is pushed + demo URL works.
 
 **Day 7 (Sep 4, before 10:00 AM CDT) — Finalize + WRITE-UP (last)**
 - Capture final P&L + screenshots; grab the **paper account ID**.

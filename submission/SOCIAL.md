@@ -46,7 +46,7 @@ the whole brand. X versions are kept ~280 chars. Swap in a screenshot each time.
 >
 > A week of autonomous options trading on paper, through MCP, with hard risk gates.
 > Final paper P&L: [fill in]. Every trade explainable, every risk capped.
-> Code (MIT): github.com/fawad07/alpaca-options-agent
+> Code (Apache-2.0): github.com/fawad07/alpaca-options-agent
 > #AITrading #Alpaca #buildinpublic
 *(screenshot: final P&L + positions)*
 

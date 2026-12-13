@@ -39,7 +39,7 @@ Work top-to-bottom. **The write-up is intentionally the LAST item.**
 - [ ] Flip `AGENT_MODE=LIVE_PAPER` on the **submission** account; run the week
 
 ## 📦 Deliverables (required for submission)
-- [x] **Public GitHub repo, MIT-licensed** — https://github.com/fawad07/alpaca-options-agent
+- [x] **Public GitHub repo, Apache-2.0-licensed** — https://github.com/fawad07/alpaca-options-agent
 - [ ] Cover image — draft ready (`cover.html` → open in browser, export/screenshot to PNG)
 - [ ] **Video presentation** — script ready (`VIDEO_SCRIPT.md`); record during a live run
 - [x] **Slide presentation** — deck built (`presentation.pptx`, 10 slides); add final numbers on slide 9

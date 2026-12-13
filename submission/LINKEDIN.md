@@ -25,7 +25,7 @@ Risk Gate is an autonomous options-trading agent that runs on an Alpaca paper ac
 
 It trades itself in the cloud, applies the gates, and manages its own exits — fully autonomous. Paper money only. Every trade explainable, every risk capped.
 
-Code (MIT, open source): github.com/fawad07/alpaca-options-agent
+Code (Apache-2.0, open source): github.com/fawad07/alpaca-options-agent
 
 @Alpaca @lablab.ai
 #AITrading #MCP #buildinpublic #Alpaca #quant #optionstrading
@@ -62,7 +62,7 @@ The honest takeaway: one week of options P&L is mostly luck. What I set out to p
 
 That's the version of "AI trading" I think is worth building.
 
-Code (MIT): github.com/fawad07/alpaca-options-agent
+Code (Apache-2.0): github.com/fawad07/alpaca-options-agent
 
 @Alpaca @lablab.ai
 #AITrading #Alpaca #buildinpublic #quant

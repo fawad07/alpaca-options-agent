@@ -2,7 +2,7 @@
 
 **Author:** Risk Gate contributors
 **Context:** Alpaca × lablab.ai — AI Trading Agents Hackathon, 2026
-**Artifact:** `github.com/fawad07/alpaca-options-agent` (MIT)
+**Artifact:** `github.com/fawad07/alpaca-options-agent` (Apache-2.0)
 **Paper account:** PA-REDACTED · **Live paper window analyzed:** 2026-09-01 → 2026-09-09
 **Status of numbers:** every figure in this paper is taken from the agent's own decision journal (`activity.csv`) and the Alpaca account order history, not from estimates.
 

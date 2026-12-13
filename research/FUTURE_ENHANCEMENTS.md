@@ -99,3 +99,46 @@ what will be sold → warn if options are held while the market is closed → re
 - Banking = exiting = giving up future upside on those positions; the agent rebuilds next run.
 - Real-money version must also account for **taxes** (the banked figure is pre-tax) and
   settlement delays.
+
+---
+
+## 2. Transparent-but-closed-source  —  *status: 💡 PLACEHOLDER (design when Account C activates)*
+
+**What it is:** make the project **publicly verifiable without open-sourcing the code.** Today
+the repo is PUBLIC (code + results all visible). Once Account C trades **real money**, keep the
+project transparent — anyone can audit the track record and methodology — while the
+**implementation goes private**. "Open track record, closed source," the whitepaper model.
+
+**The reframe:** you can't make the *code* open-source while hiding it — "open source" means the
+source is open. What's actually wanted is a transparent *project* with a private *codebase*. Split
+the one public repo into two concerns:
+- **The "how"** (`agent.py`, `signals.py`, `risk.py`, workflows, live-C secrets) → **PRIVATE**.
+- **The "what it did"** (journals, equity CSVs, the paper, the dashboard) → stays **PUBLIC**.
+
+**Sketch architecture (all free):**
+```
+PRIVATE repo (code, live-C workflow, secrets)
+   │  end of each run: push ONLY sanitized results
+   ▼
+PUBLIC layer: journals (ACTIVITY-C.md) + equity CSVs + scientific paper + a live dashboard
+   (static page on GitHub Pages / Cloudflare Pages / Vercel, reads the public files)
+```
+
+**Why it fits the ethos:** journals git-committed with public timestamps are **tamper-evident** —
+you can't quietly backfill or cherry-pick past trades. For a "no proven edge, honestly measured"
+live system, *provable* transparency (closed code + open, timestamped results) is a stronger
+credibility signal than dumping the source. Publish the **method and results**, keep the
+**implementation** proprietary.
+
+**Why deferred:** only matters once C is live. Closing the code then is also the prudent security
+move — exposing exact strategy, timing, and risk params for a real account invites gaming /
+front-running. Goal and security point the same way.
+
+**Plan-for items (when greenlit):**
+- **Actions minutes:** public repos get *unlimited* free Actions; **private = 2,000 min/month free.**
+  A + B + C all firing would likely exceed that → trim run frequency (crypto makes ~1 trade/month;
+  hourly is plenty) or split C into its own private repo.
+- **The push-results step:** private workflow writes sanitized journals/CSVs to the public repo
+  (no keys, no strategy internals) — decide exactly what's published vs. withheld.
+- **Dashboard:** a static public version of `dashboard.py` reading the public data feed.
+- Full write-up to live at `docs/DESIGN_transparency.md` when C activates.

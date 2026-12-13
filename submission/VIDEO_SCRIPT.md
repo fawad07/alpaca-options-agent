@@ -52,7 +52,7 @@ Risk Gate competes on being disciplined, safe, and transparent. That's the whole
 
 **[3:00 — Close · Slide 10]**
 "Risk Gate: an autonomous options agent that's honest about risk. Code's open on
-GitHub, MIT-licensed. Thanks to lablab.ai and Alpaca."
+GitHub, Apache-2.0-licensed. Thanks to lablab.ai and Alpaca."
 [show repo link + tags @lablabai @AlpacaHQ]
 
 ---

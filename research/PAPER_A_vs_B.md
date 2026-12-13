@@ -2,7 +2,7 @@
 ### A 79-day paper-trading comparison of an options-only and a multi-asset autonomous trading agent
 
 **Risk Gate Project — Working Paper RG-2026-01 · v1**
-Risk Gate contributors · built for the Alpaca × lablab.ai agents hackathon
+Risk Gate · built for the Alpaca × lablab.ai agents hackathon
 Preprint, not peer-reviewed · compiled 27 November 2026 · **paper (simulated) capital only**
 
 > Interactive version (hover-able equity figure): published artifact `risk_gate_paper.html`.
@@ -139,9 +139,63 @@ Across 79 days neither account earned a return distinguishable from zero, and th
 
 Two agents sharing one engine and differing in instrument mandate returned +9.56% (options only) and +5.10% (options + crypto) over 79 days of paper trading. The difference is not statistically significant, neither return is distinguishable from zero, and the crypto arm's defining asset class traded only once. Honest summary: **no demonstrable edge**, and the crypto hypothesis remains untested.
 
-The follow-on work addresses the crowding-out directly. Account B has been repurposed to **crypto-only** with the same six slots, so the crypto strategy finally runs without options competing for capacity — a continuously-updating paper record intended to characterize the strategy before any real-money deployment (Account C). A signal-frequency probe over two years of history estimates at least one of the four coins carries a buy signal on ~43% of days, so the crypto arm should, for the first time, be active enough to measure. Whether it has an edge is an open empirical question.
+The follow-on work addresses the crowding-out directly. Account B has been repurposed to **crypto-only** with the same six slots, so the crypto strategy finally runs without options competing for capacity — a continuously-updating paper record intended to characterize the strategy before any real-money deployment (Account C). A signal-frequency probe over two years of history estimates at least one of the four coins carries a buy signal on ~43% of days, so the crypto arm should, for the first time, be active enough to measure. Whether it has an edge is an open empirical question. §9 backtests the candidate rules across a decade of market regimes and explains why the arm uses **long-only momentum** rather than dip-buying or shorting.
 
-## 9. Data and reproducibility
+## 9. Addendum (2026-12): why long-only momentum — a multi-regime backtest
+
+This addendum answers a question the main study deferred (§7: *"single regime… untested through a sustained bear market"*) and that §8 set up as the purpose of the crypto-only arm: **is long-only momentum the right rule for the crypto strategy, or should it buy dips, or short?** When Account B became crypto-only on 27 November 2026 it stopped trading entirely — through the subsequent crypto downtrend the live rule has produced **zero** entries. That is either the rule working as designed or the wrong rule. We settle it with data, not preference.
+
+### 9.1 Method
+
+We backtest three candidate rules over the **full daily history** of all four coins (2016-01-01 → present: 3,997 bars BTC/LTC, 3,319 ETH, 2,436 SOL), split by market regime. Bars are *true daily* via Yahoo `period1/period2` — note `range=max` silently coarsens to weekly/monthly and must be avoided. Signal math, the 15 % / 30 % stop/take, and the 25 bps + 10 bps fee/slippage model are identical to the live agent and to `backtest_crypto.py`.
+
+- **momentum-long** — the live rule (EMA20 > EMA50, RSI < 72, confidence ≥ 0.55) → *buy*. **Executable.**
+- **dip-buying** — buy oversold (RSI < 30) → *buy*. **Executable.**
+- **short** — short the downtrend (EMA20 < EMA50, RSI > 28) → *short*. **Not executable:** Alpaca crypto is spot, long-only; included only to test whether a bearish edge exists at all.
+
+Returns are the equal-weight average across the four coins, per regime. Buy-and-hold is shown for context. Reproduce with `research/backtest_regimes.py`.
+
+### 9.2 Results
+
+| Regime | momentum-long | dip-buying | short † | buy & hold |
+|---|--:|--:|--:|--:|
+| Full 2016→now | **+199 %** | −5 % | −52 % | +4,624 % |
+| Bull 2020–21 | **+1,130 %** | +121 % | −61 % | +7,624 % |
+| Bear 2022 | −59 % | −53 % | **+159 %** | −80 % |
+| Recovery 2023–24 | +42 % | **+75 %** | −47 % | +601 % |
+| Recent down (last 1 yr) | −25 % | −61 % | **+62 %** | −54 % |
+
+† *short is not executable on the spot, long-only venue; reported only to test for a bearish edge.*
+
+![Strategy return by market regime](img/crypto_regime_returns.png)
+*Figure A1. Average total return across BTC/ETH/SOL/LTC by regime. Momentum-long dominates up-regimes and abstains in down-regimes; dip-buying is worst in both bear regimes; short profits only in bears.*
+
+![Growth of $1 by strategy, BTC 2016–2026](img/crypto_equity_curves.png)
+*Figure A2. Growth of \$1 on BTC (longest history), log scale. Momentum-long steps up through bulls and flatlines through bears; buy-and-hold wins over the decade but rides every full drawdown; short bleeds steadily to −65 %.*
+
+### 9.3 Why momentum-long is used
+
+Three findings, each robust across all four coins:
+
+1. **Momentum-long is regime-appropriate.** It participates in up-trends (+1,130 % in 2020–21; +199 % over the full decade) and *abstains* in down-trends, taking only small whipsaw losses before going flat (−25 % this year, the least-bad of the active rules). **Account B's current inactivity is the rule working, not failing.**
+2. **Dip-buying is strictly worse where it counts.** It is the *worst* performer in both bear regimes (−61 % recent, −53 % in 2022) — the measured "falling-knife" effect — and roughly flat over the full history (−5 %). Buying weakness amplifies drawdowns.
+3. **Shorting is the only down-market winner, and it is doubly disqualified.** It profits *only* in bears (+159 %, +62 %) and loses in every other regime (−52 % over the full history, because crypto trends up over time): regime-timing, not edge. And it **cannot be executed** on a spot, long-only account.
+
+Among the *executable* rules, momentum-long is the only one whose behaviour is coherent across regimes. It is selected on that basis — regime-appropriateness and executability — **not** on any claim of edge.
+
+### 9.4 Honest caveats
+
+Consistent with this paper's thesis, none of the above demonstrates an edge:
+
+- **Buy-and-hold beat every active rule long-run** (+4,624 % vs +199 %). For an asset with a secular uptrend, timing mostly *subtracts* value; momentum-long's merit is risk posture (sitting out drawdowns), not out-performance.
+- **Drawdowns are severe** even for momentum-long (−64 % to −90 % peak-to-trough within the rule). "Regime-appropriate" is not "safe."
+- **Sub-window samples are small** (2–43 trades); per §5, short-run numbers are noise. The robust part is the *direction* (long wins bulls, short wins bears, dip-buying worst in bears), not the exact percentages.
+- **Short returns are overstated** — borrow/funding costs and liquidation risk are unmodelled.
+- **The regime signal lags.** EMA20/50 confirms a bear only after much of the decline, which is why momentum-long still gave back ~25 % before standing aside this year.
+
+**Takeaway.** The venue permits only *long* or *flat*. Of the long options, momentum-long is chosen because it is regime-appropriate and the alternatives are worse (dip-buying) or impossible (shorting) — a defensible **design** choice, explicitly not an edge claim. Whether it is profitable in live paper trading is the open question Account B is now accumulating evidence on.
+
+## 10. Data and reproducibility
 
 Every number is drawn from the project's append-only logs: per-account daily statistics (`research/stats_history*.csv`), decision journals written on every run (`activity*.csv`), and hourly equity snapshots (`research/equity_hourly*.csv`). The agent, gates, and signal are rule-based and open in the repository. No figure is hypothetical; estimates and marks are labeled as such.
 
@@ -150,6 +204,7 @@ Every number is drawn from the project's append-only logs: per-account daily sta
 2. Decision journals and daily statistics, Accounts A and B, 2026-09-09 → 2026-11-27.
 3. Crypto-signal frequency probe, 2-year daily history of BTC/ETH/SOL/LTC (`research/probe_crypto_signals.py`).
 4. Alpaca Markets paper-trading API and MCP server (execution venue; simulated capital).
+5. Multi-regime crypto strategy backtest, full daily history 2016–2026 of BTC/ETH/SOL/LTC (`research/backtest_regimes.py`; figures in `research/img/`). §9.
 
 ---
 

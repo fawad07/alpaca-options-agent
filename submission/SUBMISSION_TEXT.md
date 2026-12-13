@@ -46,7 +46,7 @@ point is an AI agent that is transparent, disciplined, and safe: every trade
 explainable, every risk capped, and the signal's real (limited) edge measured, not
 oversold.
 
-Open source (MIT): github.com/fawad07/alpaca-options-agent
+Open source (Apache-2.0): github.com/fawad07/alpaca-options-agent
 
 ## Tags / technologies
 Alpaca, MCP Server, Options, AI Agent, Autonomous Trading, Python, Risk Management, Trading API
