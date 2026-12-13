@@ -16,7 +16,11 @@ _fire(){ # fire one cloud workflow and watch it
 }
 
 status(){  # cloud runs + both journals + A-vs-B P&L
-  echo "▶ syncing latest from GitHub..."; git pull --rebase --autostash -q 2>/dev/null || true
+  if [ -n "${RG_NO_PULL:-}" ]; then
+    echo "▶ (read-only mode: NOT pulling — local journals may lag GitHub; run './run.sh status' to sync)"
+  else
+    echo "▶ syncing latest from GitHub..."; git pull --rebase --autostash -q 2>/dev/null || true
+  fi
   echo; echo "═══ CLOUD RUNS  (want 'success') ═══"
   echo "-- account A (trade.yml) --";   gh run list --workflow=trade.yml   --limit 3 2>/dev/null || echo "  (gh unavailable)"
   echo "-- account B (trade-b.yml) --"; gh run list --workflow=trade-b.yml --limit 3 2>/dev/null || true
@@ -30,6 +34,65 @@ compare(){   $PY compare.py 2>/dev/null; }
 results(){   $PY results.py 2>/dev/null; }
 market(){    $PY market_open.py 2>/dev/null; }
 dashboard(){ echo "Dashboard → http://localhost:8095   (Ctrl-C to stop)"; $PY dashboard.py; }
+
+scheduler(){ # local launchd autopilot health: job state + last log + Mac sleep setting (read-only)
+  echo "═══ LOCAL SCHEDULER  (launchd autopilot) ═══"
+  if launchctl print "gui/$(id -u)/com.riskgate.autopilot" >/dev/null 2>&1; then
+    launchctl print "gui/$(id -u)/com.riskgate.autopilot" 2>/dev/null \
+      | grep -iE 'state =|last exit code|program =' | sed 's/^/  /'
+  else
+    echo "  ⚠ job NOT loaded — bootstrap it (see docs/TROUBLESHOOTING.md § Scheduler)"
+  fi
+  echo "  -- last 6 log lines ($HOME/Library/Logs/riskgate-autopilot.log) --"
+  tail -n 6 "$HOME/Library/Logs/riskgate-autopilot.log" 2>/dev/null | sed 's/^/    /' || echo "    (no log yet)"
+  echo "  -- Mac sleep (want 'SleepDisabled 1' while plugged in) --"
+  pmset -g 2>/dev/null | grep -i 'SleepDisabled' | sed 's/^/    /' || echo "    (unknown)"
+}
+
+signals(){ # what the agent would DO right now per symbol, incl. the market-hours gate (read-only, no orders)
+  $PY - <<'PYEOF'
+import data as D, signals as S, config as C
+from datetime import datetime
+from zoneinfo import ZoneInfo
+et = datetime.now(ZoneInfo('America/New_York'))
+mkt_open = et.weekday() < 5 and (et.hour, et.minute) >= (9, 30) and et.hour < 16
+def row(sym, ac):
+    try:
+        df = D.fetch_bars(sym, ac)
+    except Exception as e:
+        print(f"  {sym:9} {ac:6} (fetch error: {type(e).__name__} — network?)"); return
+    if df is None or df.empty: print(f"  {sym:9} {ac:6} no data"); return
+    s = S.signal(df)
+    strong = s['direction'] != 'neutral' and s['confidence'] >= C.MIN_CONFIDENCE
+    if ac == 'crypto':
+        would = strong and s['direction'] == 'bull'        # long-only spot, 24/7
+        gate = ''
+    else:
+        would = strong and mkt_open                         # options entries gated to market hours
+        gate = '' if mkt_open else '  [market CLOSED — no entry now]'
+    tag = 'WOULD TRADE' if would else ('signal only' if strong else '—')
+    print(f"  {sym:9} {ac:6} {s['direction']:7} conf {s['confidence']:.2f}  {tag:12}{gate}  ({s['reason']})")
+print(f"US market: {'OPEN' if mkt_open else 'CLOSED'} (ET; ignores holidays/early-close — Alpaca rejects holiday orders harmlessly) — options trade only when OPEN; crypto 24/7")
+print("OPTIONS underlyings  (Account A — bull→call, bear→put):")
+for s in C.UNIVERSE: row(s, 'stock')
+print("CRYPTO  (Account B — long-only spot, only BULL is actionable):")
+for s in C.CRYPTO_UNIVERSE: row(s, 'crypto')
+PYEOF
+}
+
+healthcheck(){ # MASTER: every read-only check in one shot — no trades, no servers
+  echo "🛡️  Risk Gate — FULL HEALTH CHECK   ($(date '+%Y-%m-%d %H:%M %Z'))"
+  echo "════════════════════════════════════════════════════════════"
+  echo; echo "━━━ 1. CONNECTION & KEYS (paper account) ━━━"
+  $PY tools/test_connection.py 2>&1 | sed 's/^/  /'
+  echo; echo "━━━ 2. MARKET (US regular hours, ET) ━━━"; printf "  US market: "; market
+  echo; echo "━━━ 3. LOCAL SCHEDULER ━━━"; scheduler
+  echo; echo "━━━ 4. CLOUD RUNS + JOURNALS + A/B P&L ━━━"; RG_NO_PULL=1 status
+  echo; echo "━━━ 5. SINGLE-ACCOUNT P&L ━━━"; results
+  echo; echo "━━━ 6. CURRENT SIGNALS (why it is / isn't trading) ━━━"; signals
+  echo; echo "════════════════════════════════════════════════════════════"
+  echo "done. full command reference → docs/TROUBLESHOOTING.md"
+}
 
 # cash-out rehearsal (paper). facts/preview are read-only; execute needs --yes and acts.
 #   ./run.sh cashout facts b
@@ -68,6 +131,7 @@ autopilot(){  # local hourly backstop for the flaky GitHub scheduler (Mac must s
 
 menu(){
   echo "🛡️  Risk Gate"
+  echo "  0) all         ⭐ FULL health check (everything, read-only)"
   echo "  1) status      cloud runs + journals + A/B P&L"
   echo "  2) compare     A vs B side by side"
   echo "  3) dashboard   live web UI + equity chart"
@@ -75,14 +139,17 @@ menu(){
   echo "  5) autopilot   hourly local backstop"
   echo "  6) results     single-account P&L"
   echo "  7) market      open / closed"
-  read -r -p "  choose [1-7]: " ch
+  echo "  8) scheduler   launchd autopilot + sleep + log health"
+  echo "  9) signals     what the agent sees right now (why no trades)"
+  read -r -p "  choose [0-9]: " ch
   case "$ch" in
-    1) status;; 2) compare;; 3) dashboard;; 4) trade both;;
-    5) autopilot;; 6) results;; 7) market;; *) echo "nothing chosen";;
+    0) healthcheck;; 1) status;; 2) compare;; 3) dashboard;; 4) trade both;;
+    5) autopilot;; 6) results;; 7) market;; 8) scheduler;; 9) signals;; *) echo "nothing chosen";;
   esac
 }
 
 case "${1:-menu}" in
+  all|doctor|check|health) healthcheck;;
   status)        status;;
   compare)       compare;;
   dashboard|dash) dashboard;;
@@ -90,7 +157,9 @@ case "${1:-menu}" in
   autopilot)     autopilot "${2:-3600}";;
   results)       results;;
   market)        market;;
+  scheduler|sched) scheduler;;
+  signals|signal) signals;;
   cashout)       shift; cashout "$@";;
   menu|"")       menu;;
-  *) echo "usage: ./run.sh [status|compare|dashboard|trade [a|b|both]|autopilot [secs]|results|market|cashout <facts|preview|execute> [b] [amount]]";;
+  *) echo "usage: ./run.sh [all|status|compare|dashboard|trade [a|b|both]|autopilot [secs]|results|market|scheduler|signals|cashout <facts|preview|execute> [b] [amount]]";;
 esac

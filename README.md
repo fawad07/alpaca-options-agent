@@ -5,7 +5,9 @@ Its edge isn't a magic signal — it's **discipline, risk gates, and honesty**. 
 logged; the strategy is openly reported to have no proven edge out-of-sample. **Paper money only.**
 
 - **Account A** — the original **options-only** agent (the hackathon entry). Kept pure.
-- **Account B** — the evolved **options + crypto** agent (24/7), the experiment going forward.
+- **Account B** — **crypto-only since 2026-11-27 (13:25 CST)**; it was an **options + crypto** agent
+  before that. Repurposed as the 24/7 live-running **paper mirror of the future live crypto
+  Account C**. (The switch deliberately ended the original A-vs-B options comparison.)
 
 > Not financial advice. Educational project. Paper trading only — never real money.
 
@@ -18,7 +20,7 @@ alpaca-options-agent/
 │
 ├── CORE AGENT (flat modules — imported by name; keep at root)
 │   ├── config.py          central settings + risk params (reads keys from .env)
-│   ├── accounts.py        per-account profiles (A = options-only; B = options+crypto)
+│   ├── accounts.py        per-account profiles (A = options-only; B = crypto-only since 2026-11-27)
 │   ├── agent.py           the brain: rank signals → risk gates → place trades → journal
 │   ├── signals.py         the "AI logic" (EMA/RSI → bull/bear/neutral)
 │   ├── data.py            daily price bars (stocks + crypto) via Yahoo
@@ -75,10 +77,10 @@ Same codebase, selected by the `DEPLOY_ACCOUNT` env var (default `A`):
 
 | | **Account A** | **Account B** |
 |---|---|---|
-| Trades | options only | options **+ crypto spot** |
+| Trades | options only | **crypto spot only** (was options + crypto until 2026-11-27) |
 | Position cap | 5 | 6 |
-| Fill order | universe (V1) | calibrated confidence (L1 — fair options-vs-crypto) |
-| Schedule | market hours | **24/7** (options still gated to hours) |
+| Fill order | universe (V1) | calibrated confidence (L1) |
+| Schedule | market hours | **24/7** (crypto trades around the clock) |
 | Keys (`.env`) | `ALPACA_API_KEY` | `ALPACA_B_API_KEY` |
 | Journal | `activity.csv` | `activity-B.csv` |
 
@@ -96,7 +98,7 @@ cp .env.example .env        # then paste your PAPER keys into .env
 ```bash
 # Dry run (no orders — prints intended trades). Try either account:
 AGENT_MODE=DRY_RUN .venv/bin/python agent.py                 # account A (options)
-AGENT_MODE=DRY_RUN DEPLOY_ACCOUNT=B .venv/bin/python agent.py # account B (options+crypto)
+AGENT_MODE=DRY_RUN DEPLOY_ACCOUNT=B .venv/bin/python agent.py # account B (crypto-only)
 
 # Live status dashboard
 .venv/bin/python dashboard.py            # → http://localhost:8095
@@ -115,7 +117,7 @@ AGENT_MODE=DRY_RUN DEPLOY_ACCOUNT=B .venv/bin/python agent.py # account B (optio
 | Workflow | What | Cadence |
 |---|---|---|
 | `trade.yml` | account A agent | market hours |
-| `trade-b.yml` | account B combined agent | 24/7 |
+| `trade-b.yml` | account B crypto-only agent | 24/7 |
 | `snapshot.yml` | account A daily track-record snapshot | daily |
 | `snapshot-b.yml` | account B daily track-record snapshot | daily |
 
@@ -131,3 +133,11 @@ found no durable edge out-of-sample, so we shipped none of it except a **fairnes
 (calibrated ranking). See `research/ml/README.md`. Risk Gate competes on **discipline, safety,
 and transparency** — not a pretended edge. Every trade is explainable; every risk is capped;
 every decision is journaled.
+
+## 📜 License & disclaimer
+Licensed under the **Apache License 2.0** — free to use, modify, and distribute, with an
+explicit patent grant and no warranty (see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE)).
+
+**This is a research/educational project with no proven trading edge, configured for paper
+(simulated) trading by default. It is not financial advice. Running it with real money is done
+entirely at your own risk.** Please read [`DISCLAIMER.md`](DISCLAIMER.md) before use.

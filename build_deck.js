@@ -160,7 +160,7 @@ s.addText("Honest. Disciplined. Safe.", {x:0.9,y:2.5,w:11.5,h:1.1,fontFace:SANS,
 s.addText("An autonomous options agent that's honest about risk. Every trade explainable, every risk capped.",
   {x:0.95,y:3.8,w:11,h:0.8,fontFace:SANS,fontSize:18,color:MUTED,isTextBox:true,margin:0});
 s.addText([
-  {text:"github.com/fawad07/alpaca-options-agent   ·   MIT",options:{breakLine:true}},
+  {text:"github.com/fawad07/alpaca-options-agent   ·   Apache-2.0",options:{breakLine:true}},
   {text:"Account: PA-REDACTED   ·   @lablabai  @AlpacaHQ",options:{}}],
   {x:0.95,y:5.2,w:11.5,h:1.0,fontFace:MONO,fontSize:14,color:BLUE,paraSpaceAfter:8,isTextBox:true,margin:0});
 
