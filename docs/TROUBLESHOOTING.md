@@ -21,6 +21,37 @@ Start here. If something looks wrong, jump to the matching section below to dig 
 
 ---
 
+## 🗂️ Quick-reference cheat sheet — every command at a glance
+
+Safety key: **RO** = read-only · **ACTS** = fires a trade / moves the paper ledger · **SRV** = starts a blocking server · **sudo** = you run it (needs your password). Jump to the numbered section for detail.
+
+| Command | What it does | | § |
+|---|---|---|---|
+| `./run.sh all` | ⭐ master — run **every** read-only check in one report | RO | ⭐ |
+| `./run.sh` | interactive menu (options 0–9) | RO | — |
+| `.venv/bin/python tools/test_connection.py` | verify paper keys in `.env` (equity + options level) | RO | 1 |
+| `./run.sh market` | US market OPEN/CLOSED (ET, Central-safe) | RO | 2 |
+| `gh run list --workflow=trade-b.yml --limit 8` | recent cloud runs (want `success`); swap `trade.yml` for A | RO | 3 |
+| `gh run view --log-failed` | failing step's log for the latest run | RO | 3 |
+| `./run.sh scheduler` | launchd autopilot state + sleep + last log lines | RO | 4 |
+| `tail -n 20 ~/Library/Logs/riskgate-autopilot.log` | full recent autopilot log | RO | 4 |
+| `sudo pmset -c disablesleep 1` | keep Mac awake lid-closed (revert: `-a disablesleep 0`) | sudo | 4 |
+| `tail -n 15 ACTIVITY-B.md` | last 15 Account B decisions (use `ACTIVITY.md` for A) | RO | 5 |
+| `./run.sh compare` | Account A vs B side by side | RO | 6 |
+| `./run.sh results` | single-account P&L summary | RO | 6 |
+| `./run.sh status` | sync + cloud runs + journals + A/B P&L | RO | 6 |
+| `./run.sh dashboard` | live web UI + equity chart at :8095 | SRV | 7 |
+| `./run.sh signals` | per-symbol bull/bear/neutral + WOULD-TRADE (why no trades) | RO | 8 |
+| `.venv/bin/python research/backtest_regimes.py` | multi-regime strategy study (regenerates `img/`) | RO | 8,10 |
+| `./run.sh cashout facts b` | bankable profit on B (read-only) | RO | 9 |
+| `./run.sh cashout preview b 2500` | preview banking $2,500 (executes nothing) | RO | 9 |
+| `./run.sh cashout execute b 2500 --yes` | **actually** banks $2,500 on paper B | ACTS | 9 |
+| `git pull --rebase --autostash` | sync frozen/stale local numbers from GitHub | RO | 11 |
+| `./run.sh trade b` | force an immediate B cloud run and watch it (`a`/`both` too) | ACTS | 12 |
+| `gh workflow run trade-b.yml` | dispatch the B workflow without watching | ACTS | 12 |
+
+---
+
 ## 1. Connection & keys (paper account)
 
 ```bash
