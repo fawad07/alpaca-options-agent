@@ -1,12 +1,12 @@
-# Stats snapshot — 2026-12-12 11:19
+# Stats snapshot — 2026-12-15 15:36
 
-- **Equity:** $103,252.55  ·  **Total P&L:** +3,252.55 (+3.25%)
-- **Realized:** $+11,553.00  ·  **Unrealized:** $-8,300.45  ·  **Cash:** $26,675.55
+- **Equity:** $104,004.42  ·  **Total P&L:** +4,004.42 (+4.00%)
+- **Realized:** $+10,993.00  ·  **Unrealized:** $-6,988.58  ·  **Cash:** $25,626.42
 - **Open positions:** 5
-- **Closed round-trips:** 52  (W 26 / L 26, win rate 50%, profit factor 1.49)
-- **Journal:** 189 rows · 102 market-hours cycles · 60 entries · 52 exits · 347 signal-level gate blocks
-- **Equity path:** first $100,000 · peak $104,640 · trough $93,193 · last $103,646
-- **Window:** 2026-09-01 10:20 → 2026-12-11 15:00 ET
+- **Closed round-trips:** 53  (W 26 / L 27, win rate 49%, profit factor 1.45)
+- **Journal:** 194 rows · 106 market-hours cycles · 61 entries · 53 exits · 356 signal-level gate blocks
+- **Equity path:** first $100,000 · peak $104,640 · trough $93,193 · last $103,597
+- **Window:** 2026-09-01 10:20 → 2026-12-15 10:00 ET
 
 ## Closed round-trips
 | Contract | Buy | Sell | Return | P&L |
@@ -63,6 +63,7 @@
 | AAPL270108C00350000 | $11.40 | $5.70 | -50.0% | $-570 |
 | SPY270108P00721000 | $15.77 | $26.25 | +66.5% | $+1,048 |
 | SPY270108P00720000 | $16.29 | $25.64 | +57.4% | $+935 |
+| AAPL270108C00340000 | $11.15 | $5.55 | -50.2% | $-560 |
 
 ## Full fill ledger
 ```
@@ -178,4 +179,6 @@
 2026-12-11 15:00  BUY  1.0x AAPL270108C00340000 @ $11.15
 2026-12-11 15:00  BUY  1.0x MSFT270108P00440000 @ $19.10
 2026-12-11 15:00  BUY  2.0x NVDA270108P00125000 @ $9.05
+2026-12-14 20:00  SELL 1.0x AAPL270108C00340000 @ $5.55
+2026-12-14 20:00  BUY  1.0x SPY270115P00702000 @ $16.04
 ```
