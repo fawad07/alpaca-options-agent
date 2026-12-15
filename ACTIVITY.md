@@ -3,12 +3,11 @@
 Auto-written by the agent on **every** cloud run. Proof it ran, and an
 honest record of what it decided — including days with no trades.
 
-- **Runs logged:** 197  (109 during market hours)
+- **Runs logged:** 198  (110 during market hours)
 - **Trades placed:** 61   ·   **Positions closed:** 53
 
 | Time (ET) | Market | Equity | Open | New | Exits | What happened |
 |---|---|---|---|---|---|---|
-| 2026-11-11 15:09 | open | $102,866 | 5 | 2 | 2 | BOUGHT 1x QQQ put; 2x AAPL call; closed 2 position(s) |
 | 2026-11-11 20:57 | closed | — | — | 0 | 0 | market closed — no action |
 | 2026-11-12 15:46 | open | $102,928 | 5 | 0 | 0 | 5 signal(s) ranked but none opened (cap full / risk gate / no contract) |
 | 2026-11-12 20:31 | closed | — | — | 0 | 0 | market closed — no action |
@@ -68,4 +67,5 @@ honest record of what it decided — including days with no trades.
 | 2026-12-15 11:00 | open | $104,268 | 5 | 0 | 0 | 2 signal(s) ranked but none opened (cap full / risk gate / no contract) |
 | 2026-12-15 12:00 | open | $104,007 | 5 | 0 | 0 | 2 signal(s) ranked but none opened (cap full / risk gate / no contract) |
 | 2026-12-15 13:00 | open | $104,546 | 5 | 0 | 0 | 2 signal(s) ranked but none opened (cap full / risk gate / no contract) |
+| 2026-12-15 14:00 | open | $104,581 | 5 | 0 | 0 | 2 signal(s) ranked but none opened (cap full / risk gate / no contract) |
 
