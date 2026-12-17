@@ -3,12 +3,11 @@
 Auto-written by the agent on **every** cloud run. Proof it ran, and an
 honest record of what it decided — including days with no trades.
 
-- **Runs logged:** 207  (117 during market hours)
+- **Runs logged:** 208  (118 during market hours)
 - **Trades placed:** 64   ·   **Positions closed:** 56
 
 | Time (ET) | Market | Equity | Open | New | Exits | What happened |
 |---|---|---|---|---|---|---|
-| 2026-11-20 16:01 | closed | — | — | 0 | 0 | market closed — no action |
 | 2026-11-23 19:45 | closed | — | — | 0 | 0 | market closed — no action |
 | 2026-11-24 17:59 | closed | — | — | 0 | 0 | market closed — no action |
 | 2026-11-25 17:27 | closed | — | — | 0 | 0 | market closed — no action |
@@ -68,4 +67,5 @@ honest record of what it decided — including days with no trades.
 | 2026-12-16 14:00 | open | $104,050 | 5 | 0 | 0 | 2 signal(s) ranked but none opened (cap full / risk gate / no contract) |
 | 2026-12-16 16:38 | closed | — | — | 0 | 0 | market closed — no action |
 | 2026-12-17 13:19 | open | $101,323 | 5 | 3 | 3 | BOUGHT 1x SPY put; 1x QQQ put; 1x MSFT put; closed 3 position(s) |
+| 2026-12-17 14:00 | open | $101,262 | 5 | 0 | 0 | 4 signal(s) ranked but none opened (cap full / risk gate / no contract) |
 
