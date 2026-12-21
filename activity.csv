@@ -211,3 +211,4 @@ timestamp_et,market,equity,open_positions,new_trades,exits,summary
 2026-12-17 17:15,closed,,,,,market closed — no action
 2026-12-18 13:02,open,99660.04,5,2,2,BOUGHT 1x SPY put; 1x QQQ put; closed 2 position(s)
 2026-12-18 16:51,closed,,,,,market closed — no action
+2026-12-21 10:00,open,98725.81,5,2,2,BOUGHT 1x SPY put; 1x QQQ put; closed 2 position(s)
