@@ -1,12 +1,12 @@
-# Stats snapshot — 2026-12-19 00:49
+# Stats snapshot — 2026-12-22 02:49
 
-- **Equity:** $99,165.94  ·  **Total P&L:** -834.06 (-0.83%)
-- **Realized:** $+6,038.00  ·  **Unrealized:** $-6,872.06  ·  **Cash:** $21,377.94
-- **Open positions:** 5
-- **Closed round-trips:** 58  (W 26 / L 32, win rate 45%, profit factor 1.21)
-- **Journal:** 212 rows · 120 market-hours cycles · 66 entries · 58 exits · 384 signal-level gate blocks
-- **Equity path:** first $100,000 · peak $104,813 · trough $93,193 · last $99,660
-- **Window:** 2026-09-01 10:20 → 2026-12-18 13:02 ET
+- **Equity:** $98,131.63  ·  **Total P&L:** -1,868.37 (-1.87%)
+- **Realized:** $+3,360.00  ·  **Unrealized:** $-5,228.37  ·  **Cash:** $18,736.63
+- **Open positions:** 4
+- **Closed round-trips:** 61  (W 26 / L 35, win rate 43%, profit factor 1.11)
+- **Journal:** 217 rows · 124 market-hours cycles · 70 entries · 61 exits · 388 signal-level gate blocks
+- **Equity path:** first $100,000 · peak $104,813 · trough $93,193 · last $98,255
+- **Window:** 2026-09-01 10:20 → 2026-12-21 15:00 ET
 
 ## Closed round-trips
 | Contract | Buy | Sell | Return | P&L |
@@ -69,6 +69,9 @@
 | MSFT270108P00440000 | $19.10 | $8.85 | -53.7% | $-1,025 |
 | NVDA270108P00125000 | $9.05 | $3.00 | -66.9% | $-1,210 |
 | SPY270115P00702000 | $16.04 | $4.95 | -69.1% | $-1,109 |
+| SPY270115P00717000 | $13.63 | $5.99 | -56.1% | $-764 |
+| QQQ270115P00665000 | $17.98 | $8.94 | -50.3% | $-904 |
+| MSFT270115P00440000 | $16.05 | $5.95 | -62.9% | $-1,010 |
 
 ## Full fill ledger
 ```
@@ -196,4 +199,11 @@
 2026-12-18 18:02  SELL 1.0x SPY270115P00702000 @ $4.95
 2026-12-18 18:02  BUY  1.0x SPY270115P00726000 @ $11.10
 2026-12-18 18:02  BUY  1.0x QQQ270115P00675000 @ $15.14
+2026-12-21 15:00  SELL 1.0x MSFT270115P00440000 @ $5.95
+2026-12-21 15:00  SELL 1.0x SPY270115P00717000 @ $5.99
+2026-12-21 15:00  BUY  1.0x SPY270122P00730000 @ $10.96
+2026-12-21 15:00  BUY  1.0x QQQ270122P00676000 @ $15.63
+2026-12-21 19:00  SELL 1.0x QQQ270115P00665000 @ $8.94
+2026-12-21 19:00  BUY  1.0x SPY270122P00730000 @ $10.39
+2026-12-21 20:01  BUY  1.0x SPY270122P00730000 @ $10.31
 ```
