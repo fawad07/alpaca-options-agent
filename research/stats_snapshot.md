@@ -1,12 +1,12 @@
-# Stats snapshot — 2026-12-22 02:49
+# Stats snapshot — 2026-12-23 01:35
 
-- **Equity:** $98,131.63  ·  **Total P&L:** -1,868.37 (-1.87%)
-- **Realized:** $+3,360.00  ·  **Unrealized:** $-5,228.37  ·  **Cash:** $18,736.63
-- **Open positions:** 4
+- **Equity:** $98,744.39  ·  **Total P&L:** -1,255.61 (-1.26%)
+- **Realized:** $+3,360.00  ·  **Unrealized:** $-4,615.61  ·  **Cash:** $17,649.39
+- **Open positions:** 5
 - **Closed round-trips:** 61  (W 26 / L 35, win rate 43%, profit factor 1.11)
-- **Journal:** 217 rows · 124 market-hours cycles · 70 entries · 61 exits · 388 signal-level gate blocks
-- **Equity path:** first $100,000 · peak $104,813 · trough $93,193 · last $98,255
-- **Window:** 2026-09-01 10:20 → 2026-12-21 15:00 ET
+- **Journal:** 222 rows · 128 market-hours cycles · 71 entries · 61 exits · 403 signal-level gate blocks
+- **Equity path:** first $100,000 · peak $104,813 · trough $93,193 · last $99,335
+- **Window:** 2026-09-01 10:20 → 2026-12-22 15:00 ET
 
 ## Closed round-trips
 | Contract | Buy | Sell | Return | P&L |
@@ -206,4 +206,5 @@
 2026-12-21 19:00  SELL 1.0x QQQ270115P00665000 @ $8.94
 2026-12-21 19:00  BUY  1.0x SPY270122P00730000 @ $10.39
 2026-12-21 20:01  BUY  1.0x SPY270122P00730000 @ $10.31
+2026-12-22 18:00  BUY  1.0x SPY270122P00726000 @ $10.87
 ```
