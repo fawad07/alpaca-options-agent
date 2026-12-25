@@ -193,6 +193,36 @@ async def run_live(account=None) -> dict:
                 placed.append(label)
                 held_syms.add(_norm(sym))
 
+    # ── regime-switcher observation layer (opt-in: REGIME_ENABLE; default OFF) ──
+    # Fully decoupled from the trade path above (free daily bars, no MCP session), so it
+    # can never break trading. It DECIDES the fitting strategy per symbol, LOGS every
+    # decision to logs/regime-<acct>.jsonl, and pings Discord only when a regime FLIPS.
+    # Momentum stays the sole live executor; the other strategies are announced + logged
+    # but execution-gated (config.REGIME_EXEC) until each is independently backtested.
+    regime_note = ''
+    if C.REGIME_ENABLE and 'crypto' in acct_cfg.asset_classes:
+        try:
+            import regime as RG
+            traded = {_norm(p.split()[-1]) for p in placed}      # symbols opened this run
+            changes, tags = [], []
+            for sym in acct_cfg.crypto_universe:
+                df = D.fetch_bars(sym, 'crypto')
+                dec = RG.classify(df, sym)
+                changed, prev = RG.detect_change(acct_cfg.name, dec)
+                RG.log_decision(acct_cfg.name, dec, changed=changed, prev=prev,
+                                mode=C.MODE, acted=_norm(sym) in traded)
+                tags.append(f"{sym.split('/')[0]}={dec.regime}/{dec.strategy}")
+                if changed:
+                    changes.append((dec, prev))
+            regime_note = " | regime: " + ", ".join(tags)
+            if changes:
+                import notify
+                lines = [f"🧭 **Risk Gate · Account {acct_cfg.name}** — regime change"]
+                lines += [RG.discord_line(dec, prev) for dec, prev in changes]
+                notify.send("\n".join(lines))
+        except Exception as e:
+            print(f"  regime layer skipped: {type(e).__name__}: {e}")
+
     # build the one-line journal summary of this pass
     parts = []
     if placed:
@@ -221,7 +251,8 @@ async def run_live(account=None) -> dict:
 
     return {'account': acct_cfg.name, 'assets': "+".join(acct_cfg.asset_classes),
             'equity': round(equity, 2), 'open_positions': rm.open_positions,
-            'new_trades': len(placed), 'exits': exits_n, 'summary': "; ".join(parts)}
+            'new_trades': len(placed), 'exits': exits_n,
+            'summary': "; ".join(parts) + regime_note}
 
 
 def run_once() -> dict:

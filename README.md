@@ -23,6 +23,7 @@ alpaca-options-agent/
 │   ├── accounts.py        per-account profiles (A = options-only; B = crypto-only since 2026-11-27)
 │   ├── agent.py           the brain: rank signals → risk gates → place trades → journal
 │   ├── signals.py         the "AI logic" (EMA/RSI → bull/bear/neutral)
+│   ├── regime.py          opt-in regime switcher: reads market regime → picks a strategy (decide+log+Discord)
 │   ├── data.py            daily price bars (stocks + crypto) via Yahoo
 │   ├── risk.py            the risk gates (sizing, caps, daily-loss halt)
 │   ├── journal.py         per-account decision journal (activity*.csv / ACTIVITY*.md)
@@ -64,6 +65,7 @@ alpaca-options-agent/
 │
 ├── submission/           hackathon deliverables (deck, write-up, video script, cover, social)
 ├── docs/                 guides (automation, deploy, monitoring, plan, tracker, checklist)
+│   └── DESIGN_*.md       design docs: regime switcher (built), harvest/withdrawal (C plan), cashout, …
 ├── .github/workflows/    cloud autonomy (see below)
 │
 └── config: .env.example · requirements.txt · render.yaml · LICENSE · build_deck.js · .gitignore
@@ -125,6 +127,39 @@ AGENT_MODE=DRY_RUN DEPLOY_ACCOUNT=B .venv/bin/python agent.py # account B (crypt
 Per account: **≤2%** risked/trade · **≤ cap** open positions · **5%** daily-loss halt ·
 defined-risk (long only) · options 14–60 DTE, TP+50%/SL−50% · crypto stop 15% / TP 30% /
 ≤15% notional per coin, with a broker `stop_limit` on every position.
+
+## 🔀 Strategy regime switcher (opt-in, OFF by default)
+A decision layer (`regime.py`) that, each run, reads the market regime for every crypto symbol
+and picks the ONE strategy that fits it — then **decides, explains, logs, and pings Discord on a
+regime change.** It does **not** change *what trades*: **momentum** (the one backtested, live
+rule) stays the only executor; the other strategies are *announced and logged but execution-gated*
+until each is independently backtested. So an unvalidated idea can be **shown, never counted** —
+which keeps Account B's track record (the mirror of the future real-money C) trustworthy.
+
+| Regime (checked safety-first) | Strategy | Action |
+|---|---|---|
+| Downtrend (ADX≥25, fast<slow) | Defensive | hold cash — **checked first, never knife-catches** |
+| Uptrend (ADX≥25, fast>slow) | Momentum | buy strength *(the live rule)* |
+| Squeeze (ADX<20, tight bands) | Breakout | arm; buy only on a range-high break |
+| Oversold dip (ADX<20, RSI<30, near low) | Mean-reversion | buy the dip for a bounce |
+| Calm range (ADX<20) | Grid | ladder buys/sells |
+| Transitional (ADX 20–25) | DCA-hold | defined do-nothing |
+
+Honest by construction: **frozen, version-stamped thresholds** (can't be tuned in hindsight),
+**deterministic & pure** (same bars ⇒ same regime, replayable from the log), and **decoupled from
+the trade path** (free daily bars, no MCP session, try/except — a data quirk can't break trading).
+Writes `logs/regime-<account>.jsonl` (one replayable record/symbol/run) + flips in Discord.
+
+**Turn it on** (Account B only; A is never touched):
+```bash
+REGIME_ENABLE=1 AGENT_MODE=DRY_RUN DEPLOY_ACCOUNT=B .venv/bin/python agent.py
+```
+With `REGIME_ENABLE` unset the agent is byte-identical to before. Full design + how to enable a
+backtested strategy to actually trade: [`docs/DESIGN_regime.md`](docs/DESIGN_regime.md).
+
+> **Profit harvesting / withdrawals (Account C plan):** the honest profit-payout design — how a
+> future real-money Account C pays its owner back, rehearsed on paper B first — is fully specced in
+> [`docs/DESIGN_harvest.md`](docs/DESIGN_harvest.md) (design complete; not built yet).
 
 ## 🎯 The honest thesis
 Out-of-sample, the EMA/RSI signal beat buy-and-hold on **0 of 7** stocks and **0 of 4** coins.

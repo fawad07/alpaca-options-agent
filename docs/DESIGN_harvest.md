@@ -1,0 +1,268 @@
+# Design: Profit Harvesting & Withdrawal (Account C plan — rehearsed on B)
+
+**Status: 🟡 DESIGN — all 4 decisions LOCKED (3 & 4 on 2026-12-25); NOT built live.** This is the plan
+for how the future real-money **Account C** will pay its owner back. It is **rehearsed end-to-end
+on paper Account B first**, building on the existing cash-out rehearsal tool
+([`DESIGN_cashout.md`](DESIGN_cashout.md), already built against B) and the
+[regime switcher](DESIGN_regime.md) (also on B). Design phase complete — next step is the paper-B build.
+
+> **Standing rule (2026-12-25): B mirrors C exactly and treats paper money as real.** Every part of
+> this plan is rehearsed on B as if the dollars were real, so C can go live with nothing untested —
+> **with the single exception of the actual withdrawal execution**, which stays ledger-only (simulated)
+> on B. The decide/log/safety/tax math is fully exercised; only the final "money leaves the account"
+> step is mocked until C.
+
+## Guiding principle (same honesty bar as the rest of Risk Gate)
+> **The bot does the decide-and-log + safety math. You execute the actual withdrawal by hand.**
+> It shows facts and estimates, never a "safe/unsafe" financial verdict in the advice sense and
+> never tax advice. On real money it can *advise and withhold its OK*, but it must **never lock or
+> seize your own money** — you can always move your funds yourself. The hard trigger stays with you.
+
+Claude (the assistant) will build the decide/log/safety math and the paper rehearsal, but will not
+move real money, enter a wallet address, approve a withdrawal, or flip C live — those are the
+owner's by-hand actions, exactly like the live-trading switch.
+
+---
+
+## The model — "harvest-accumulator" (Decision 1, locked)
+
+The owner **drips capital in over time** (ongoing small deposits, not one lump), lets the bot grow
+it, and harvests **profit** when it's safe. Everything rides on a **contributions ledger** so a
+deposit is never mistaken for a gain:
+
+- **basis** = total of everything deposited (your money).
+- **harvestable profit** = `equity − basis` (only what the bot actually earned).
+
+Two separate levers:
+- **Lever A — profit harvest (routine):** withdrawals take only `equity − basis`; your contributed
+  capital is never touched and keeps compounding. This is the normal "the bot says it's OK" path.
+- **Lever B — capital return (deliberate):** actually pulling contributed capital back out. A
+  conscious de-risk / wind-down move, **not** automatic while still contributing.
+
+**Amount mechanism:** the **owner proposes the amount**; the bot **safety-checks it** and reports
+*safe* / *not safe* with a plain-English reason. On **paper B** it can hard-block (it owns the
+ledger). On **real C** it only withholds its OK and explains why.
+
+### Why deposits must not look like profit (worked example)
+| When | Action | basis (deposits) | equity | profit = equity − basis |
+|---|---|---|---|---|
+| Jan | deposit $2,000 | $2,000 | $2,000 | $0 |
+| Feb | +$1,000 (bot earned ~$200) | $3,000 | $3,200 | **$200** |
+| Mar | +$1,000 (grew ~$300) | $4,000 | $4,500 | **$500** |
+| Apr | hold, it grows | $4,000 | $5,200 | **$1,200** |
+
+February's equity is $3,200, but profit is only **$200** — the other $1,000 is the deposit. Without
+the ledger that deposit would masquerade as a gain and corrupt the track record.
+
+---
+
+## The safety gate (Decision 2, locked)
+
+When the owner proposes a harvest amount, **all** of these must pass; the **most restrictive wins**.
+Each check either passes or fails with a reason.
+
+| # | Check | Rule | Status |
+|---|---|---|---|
+| 1 | **Profit-only** | amount ≤ harvestable profit (`equity − basis`) | ✅ enforce |
+| 2 | **Cushion (30%)** | after harvest, `equity ≥ 1.30 × basis` | ✅ enforce |
+| 4 | **No force-sell** | harvest only settled cash / a clean exit; never liquidate a position that has a live stop just to fund a withdrawal | ✅ enforce |
+| 5 | **Tax reserve** | sweep estimated tax to a **separate account**; never let a harvest leave you unable to cover tax owed (see below) | ✅ enforce |
+| 6 | **Working-capital floor** | keep `equity ≥ FLOOR` so the strategy can still place trades | ✅ enforce (small) |
+| 3 | **Mid-drawdown** | *(not a gate)* — at most a silent informational note; never a veto, since taking profit before a downturn can be sensible | ❌ not gated |
+
+### Check 2 — cushion is a **percentage**, not a fixed $
+A fixed dollar cushion can't work when deposits grow over time, so it's tied to basis and scales
+automatically: keep equity **≥ 1.30 × basis** after any harvest. E.g. basis $4,000 → keep $5,200 in;
+add $2,000 → basis $6,000 → cushion auto-rises to $7,800.
+
+### Check 6 — working-capital floor vs. the cushion
+They protect **different things**:
+- **Cushion** protects *your money* (don't harvest below a safety margin over what you put in). Scales with basis.
+- **Floor** protects *the strategy's ability to run* (don't shrink the account below the minimum needed to place trades). An absolute minimum.
+
+Because harvesting is **profit-only + 30% cushion**, equity can never drop below `1.30 × basis` from a
+withdrawal — so the floor is mostly redundant **once the account is healthy**. It does independent
+work only in the **small-account phase**. Since contributions here **start small (well under $1,000)**,
+a small floor is kept as a cheap seatbelt for exactly that early window, then stays silent forever after.
+- **FLOOR default = $500** (configurable). Rationale: enough to place a trade or two; low enough not to
+  freeze a just-funded small account. Revisit as the account grows.
+
+### Check 5 — tax, made easy and unconfusing
+**The taxable event is the bot's SALE, not your withdrawal.** Every profitable position the bot closes
+is a **realized short-term gain**, taxed that year **whether or not you withdraw**. So the system keeps
+**two separate tallies and never mixes them**:
+
+| Tally | Tracks | Driven by | Purpose |
+|---|---|---|---|
+| **A — Tax owed (YTD)** | Σ realized gains from closed trades × rate | the bot's **trades** | the real liability |
+| **B — Harvestable now** | `equity − basis`, after checks 1/2/4/6 | your **withdrawal** request | what you can safely pull |
+
+Mechanics:
+1. A **running "tax owed" number** (Tally A) updates on every closed trade — always visible.
+2. On each harvest, the estimated tax slice is **swept to a separate tax account immediately** (the
+   owner's reasoning: a tax bill is due fast and shouldn't wait on the bot's harvest timing). On paper
+   B this is a dedicated "tax bucket" ledger line; on real C it's the owner's by-hand transfer.
+3. The gate **won't let a harvest leave you unable to cover tax owed.**
+4. A **year-end tax report** (CSV: date, realized gain, holding period, estimated tax per event) — the
+   "taxes done easily" deliverable; file from one clean sheet.
+5. **Combined rate default = 30%** = **24% federal** (mid short-term / ordinary-income assumption) **+ 6%
+   state** (the generic average — see Decision 4 below), both editable to the owner's exact bracket + state.
+   **Estimate only — never tax advice.**
+
+---
+
+## Destination — bank and/or crypto wallet (Decision 3, locked 2026-12-25)
+
+The safety gate is **destination-agnostic**: decisions 1 & 2 produce one number — **max-safe-harvest, in
+dollars**. Decision 3 only routes that number. The owner wanted **both rails, splittable**.
+
+### The two rails
+| | 🏦 Bank (USD) | 👛 Crypto wallet (coins) |
+|---|---|---|
+| What moves | Dollars | The actual coin |
+| Steps | sell → USD cash → ACH/wire to linked bank | transfer held coin → whitelisted external address |
+| You keep | Cash | Crypto exposure, in self-custody |
+| Speed | ACH ~1–3 biz days (wire same-day, fee) | minutes–hour once it clears the network |
+| Tax (general, not advice) | selling to USD **realizes the gain now** | moving your own coin to your own wallet = **not a sale, generally not taxable** until a later sale |
+| Main risk | slow | wrong address = gone forever |
+
+The bank rail is the **universal fallback** (works for any profit). The wallet rail is the **tax-deferred**
+option but only for coins Alpaca can actually send out.
+
+### Mechanics of "both / split"
+1. Bot computes **max-safe-harvest = $X** (decisions 1 & 2).
+2. Owner gives a **dollar split**, e.g. "$300 → bank, $200 of BTC → wallet", total ≤ $X.
+   A configurable **default split** (`$x→bank / $y→wallet`) applies when the owner doesn't specify;
+   always overridable per harvest.
+3. Bot validates the total against the gate, then **logs two tagged instructions** (a bank leg and a
+   wallet leg) and updates the ledger + tax tally **per leg** (bank leg books a realized sale; a
+   wallet transfer of an already-held coin does not).
+4. Owner **executes both by hand in Alpaca's own UI.** The bot never moves money.
+
+### Destinations are referenced by **nickname only**
+The bot stores a **label** ("Chase checking", "Ledger cold"), never a bank number or wallet address.
+Real addresses live only in Alpaca's own whitelist. This keeps the single most dangerous value — the
+wallet address — entirely out of the bot and out of Claude's hands. Wallet legs also carry an extra
+"irreversible, verify the address" note in the advice.
+
+### Verified Alpaca reality (checked 2026-12-25 — confirm in-app at go-live)
+Alpaca has a real Crypto Wallets API, but with constraints that shape the rails:
+- **Withdrawable coins = BTC, ETH, and ERC-20 tokens only** ("Bitcoin (BTCUSD), Ethereum (ETHUSD) and
+  all Ethereum (ERC-20) based tokens for deposits and withdrawals"). **ERC-20 only on the Ethereum
+  network** (not Polygon/Tron/Avalanche).
+- **⚠️ SOL and LTC are NOT withdrawable to a wallet** — neither is an ERC-20. They are tradable, just
+  not coin-transferable. → **SOL/LTC harvests use the bank rail only** (sell→USD→ACH). Nothing is lost
+  vs. holding them, since that sale realizes the gain anyway.
+- Blue-chip ERC-20s that are **both tradable and wallet-withdrawable**: **LINK, UNI, AAVE** (and
+  stablecoins **USDC/USDT**). NOTE: adding any of these to the trading universe is a **strategy**
+  decision (signals/backtest must support it), **never** done just to unlock the wallet rail.
+- Selling profit into **USDC** to withdraw on the crypto rail is still a **sale = realizes the gain** —
+  it's the bank rail in a crypto coat, not a tax-deferral win.
+- **Fees:** ~**0.5%** of the amount withdrawn + a per-asset fixed gas fee.
+- **Address safety:** whitelist first; KYT-screened; **24-hour hold** on a newly added address; MFA enforced.
+- **Region:** crypto is limited to ~**25 US states** (page dated May 2023, likely grown; **New York not
+  listed**). This covers *trading* eligibility; withdrawal may differ. **Owner verifies their own state
+  in-app at C go-live** — tracked as a checklist item, not finalized here.
+
+### The bot's auto-routing rule (enforced)
+When a wallet leg is requested, the bot checks the coin is **BTC/ETH** (the project's withdrawable set)
+*and* that enough of that coin is actually held; otherwise it **routes that portion to the bank leg** and
+says why. The owner never has to remember which coin can go where.
+
+---
+
+## Tax detail (Decision 4, locked 2026-12-25)
+
+Refines Check 5. **All numbers are estimates — never tax advice; file from a tax pro.** Built on real
+IRS rules (sources at bottom). Full **A–F scope** goes into the rehearsal; **G (state) + the report
+columns** are config/format, not extra logic.
+
+**The combined reserve default = 30%** = 24% federal + 6% state (see below). Editable.
+
+### The IRS facts this honors
+- **Crypto is property; every disposal is taxable** — sell for USD, **swap coin→coin**, or spend. Buy-and-hold
+  is not; **moving your own coin to your own wallet is not** (this is why the Decision 3 wallet leg defers tax).
+- **Holding period:** held **≤ 1 year → short-term = ordinary income** (10–37%); **> 1 year → long-term** (0/15/20%).
+- Report on **Form 8949 → Schedule D**; answer the 1040 digital-asset question.
+- **Form 1099-DA:** Alpaca reports proceeds (from 2025) + basis (from 2026) to the IRS. It doesn't settle the
+  tax — **your own records are the source of truth** for any basis left blank; the report is built to reconcile against it.
+- **Wash-sale rule currently does NOT apply to crypto** (§1091 = securities only; crypto = property). A 2026
+  bill could change this for later sales — not enacted. Hence the toggle in E below.
+
+### A–F report scope (all built into the rehearsal)
+| | Item | Design |
+|---|---|---|
+| **A** | **Report format** | Year-end CSV, **one row per disposal**, columns aligned to **Form 8949** (asset, date acquired, date sold, proceeds, cost basis, gain/loss, **holding-period tag**, est. tax) + a **Schedule D-style summary** (short- vs long-term totals). |
+| **B** | **Short vs long** | **Computed + tagged per lot**, never assumed. Strategy holds days–weeks → expect ~all short-term, but a long-held lot is flagged so the lower long-term rate can apply. |
+| **C** | **Cost-basis method** | **FIFO, per-account** (IRS default absent specific-ID; IRS now requires per-account basis tracking). Bot owns all trades in one account → clean and defensible. |
+| **D** | **Losses** | Realized losses **net against** realized gains in the YTD tax-owed tally (report shows net). The $3k ordinary-income offset + loss carryforward are filing-time steps, noted not computed. |
+| **E** | **Wash-sale** | **Off by default** (current law: N/A to crypto), as a **config toggle** `WASH_SALE_CRYPTO` so it flips if the 2026 bill passes. Report flags the uncertainty. |
+| **F** | **Wallet-transfer carryover** | A coin harvested to your own wallet is marked **"basis carried out — future sale not bot-tracked"**, so there's no gap or double-count when you later sell it from the wallet (outside the bot's view). |
+
+### G — state tax (the generic default, so the owner's state is never needed)
+- `STATE_TAX_RATE` **default = 6%** — the average top-marginal ordinary-income rate across the **42 US
+  jurisdictions that tax ordinary income** (range 2.50%–13.30%; 9 states tax it at 0%). Computed from the
+  Tax Foundation 2026 table.
+- **Why an average is safe here:** these are *top-marginal* rates, so for graduated states (CA, NY…) they
+  **overstate** a modest filer's real rate → the reserve errs on the **over**-save side, which is the safe
+  direction for "don't get caught short." It only under-reserves for a high earner in a high-tax state —
+  not the small-account phase; the override covers it if that ever changes.
+- Shown as a **separate line** from federal in the report. Owner can replace 6% with their exact state rate
+  anytime for precision — the bot still never stores *which* state.
+- Quirks the average smooths over (all make a real state line *lower*, i.e. 6% over-reserves): Missouri
+  exempts capital gains; Washington taxes only long-term gains (short-term crypto = 0%).
+
+---
+
+## Locked parameters (as of 2026-12-24, +Decisions 3 & 4 on 2026-12-25)
+| Parameter | Value | Note |
+|---|---|---|
+| Harvest model | profit-only (Lever A); capital return (Lever B) is a separate deliberate move | Decision 1 |
+| Amount | owner proposes; bot safety-gates (hard-block on B; withhold-OK on C) | Decision 1 |
+| Cushion | **30% of basis** (min), percentage so it scales with deposits | Decision 2 |
+| No force-sell | enforced | Decision 2 |
+| Tax reserve | swept to a **separate account**; default rate **24%** | Decision 2 |
+| Working-capital floor | **small, default $500** (configurable) | Decision 2 |
+| Mid-drawdown | not a gate (info note only) | Decision 2 |
+| Destination | **both** bank + wallet, splittable by $; configurable default split | Decision 3 |
+| Wallet-eligible coins | **BTC/ETH only** (ERC-20 set); SOL/LTC → bank rail; auto-routed | Decision 3 |
+| Destination identity | **nickname only**; real addresses live in Alpaca's whitelist | Decision 3 |
+| Wallet-transfer tax default | transfer to own wallet = **not a realization** (defer); only bank-leg sale taxable — **estimate, confirm w/ tax pro** | Decision 3 |
+| Tax reserve (combined) | **30%** = 24% federal + **6% state** (avg of 42 taxing jurisdictions); both editable | Decision 4 |
+| Report | Form 8949-aligned CSV per disposal + Schedule D summary; fed/state as separate lines | Decision 4 |
+| Cost-basis method | **FIFO, per-account** | Decision 4 |
+| Holding period | computed + tagged per lot (short ≤1yr = ordinary; long >1yr = 0/15/20) | Decision 4 |
+| Losses | net against gains in the YTD tally | Decision 4 |
+| Wash-sale | **off** (N/A to crypto today); `WASH_SALE_CRYPTO` toggle for future law | Decision 4 |
+| Wallet-transfer basis | carried out, marked "future sale not bot-tracked" | Decision 4 |
+
+## Open decisions
+- **None — design phase complete.** All four decisions locked. Next: build the paper-B rehearsal.
+
+## Go-live checklist (owner, by hand — not finalizable in design)
+- [ ] Confirm the owner's **US state** is on Alpaca's current crypto list (in-app, Crypto Transfers).
+- [ ] Confirm current **withdrawable-coin list** still = BTC/ETH/ERC-20 (Alpaca wallet FAQ).
+- [ ] **Whitelist** each destination address (24-hour hold) + enable **MFA**.
+- [ ] Verify current **withdrawal fees** (~0.5% + gas as of 2026-12-25).
+
+## Implementation notes (future — NOT built yet)
+- Extends [`cashout.py`](../cashout.py) / [`capital.py`](../capital.py) (`working_equity` already
+  excludes withdrawn money so it's never re-traded) and the `withdrawals-B.csv` ledger.
+- Add a **deposits ledger** (date + amount) → `basis`; a **realized-gains tally** from the closed-trade
+  journal → Tally A.
+- **Destination ledger:** per harvest, log a **bank leg** and/or a **wallet leg**, each tagged with a
+  **nickname** (no real address stored), the coin (wallet legs: BTC/ETH only), the $ amount, and the
+  per-leg tax treatment. Auto-route a wallet leg to the bank leg if the coin isn't withdrawable or isn't
+  held. On **paper B this is ledger-only — the actual transfer is simulated, never executed** (standing rule).
+- Dashboard surfaces: basis · equity · harvestable · tax owed · **max-safe-harvest** · default split.
+- Likely config knobs: `HARVEST_CUSHION_PCT=0.30`, `HARVEST_FLOOR=500`, `CASHOUT_TAX_RATE=0.24` (federal),
+  `STATE_TAX_RATE=0.06` (→ 30% combined), `HARVEST_DEFAULT_SPLIT` (bank/wallet), `HARVEST_WALLET_COINS=BTC,ETH`,
+  `WASH_SALE_CRYPTO=0` (off).
+- **Tax report builder:** per-disposal rows from the closed-trade journal, FIFO per-account basis, holding-period
+  tag, fed+state est-tax columns, Schedule D summary; designed to reconcile against Alpaca's Form 1099-DA.
+- Rehearsed entirely on **paper B** first (regime trading → profit builds → bot flags a safe harvest →
+  practice withdrawal → ledger + tax bucket → year-end report), until C is funded and flipped by hand.
+
+## Related
+- [`DESIGN_cashout.md`](DESIGN_cashout.md) — the existing withdrawal-rehearsal foundation (built on B).
+- [`DESIGN_regime.md`](DESIGN_regime.md) — the strategy-selection half (the trading that generates the profit).

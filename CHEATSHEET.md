@@ -6,7 +6,8 @@ touch real funds.
 
 Two accounts:
 - **A** = stable, options-only (the clean research account — never withdrawn from)
-- **B** = experimental, options + crypto (BTC/ETH/SOL/LTC)
+- **B** = crypto-only since 2026-11-27 (BTC/ETH/SOL/LTC); the 24/7 paper mirror of the future
+  real-money Account C. (Was options + crypto before the switch.)
 
 ---
 
@@ -41,6 +42,25 @@ Two accounts:
 caffeinate -i ./run.sh autopilot   # ↑ but stops the Mac from sleeping while it runs
 ```
 Ctrl-C to stop autopilot. Your Mac must stay awake for it to keep firing.
+
+---
+
+## 🔀 Regime switcher (Account B, opt-in — OFF by default)
+
+Reads the market regime each run and picks the strategy that fits (momentum / mean-reversion /
+breakout / grid / defensive), then **logs it and pings Discord only when the regime flips**. It
+does **not** change what trades — momentum (the backtested rule) stays the only executor; the
+rest are announced-only until backtested. With the flag unset, the agent is identical to before.
+
+```bash
+# Dry run with the switcher ON (decides + logs + Discord; no new trade behaviour):
+REGIME_ENABLE=1 AGENT_MODE=DRY_RUN DEPLOY_ACCOUNT=B .venv/bin/python agent.py
+
+# To run it live on B, set REGIME_ENABLE=1 in .env (or the trade-b.yml GitHub Actions env).
+```
+- Reads `logs/regime-B.jsonl` for the full replayable decision trail (one row per coin per run).
+- Account **A is never touched** by the switcher.
+- Full design + how to let a *backtested* strategy actually trade: `docs/DESIGN_regime.md`.
 
 ---
 
@@ -84,6 +104,7 @@ in `cashout_state.json`. That puts B back to sizing off its full equity.
 | Run on a timer | `./run.sh autopilot` |
 | Check a withdrawal (safe) | `./run.sh cashout preview b <amount>` |
 | Record a withdrawal | `./run.sh cashout execute b <amount> --yes` |
+| Try the regime switcher (dry) | `REGIME_ENABLE=1 AGENT_MODE=DRY_RUN DEPLOY_ACCOUNT=B .venv/bin/python agent.py` |
 | Is the market open? | `./run.sh market` |
 
 Tip: just run **`./run.sh`** with nothing after it for a numbered menu.
