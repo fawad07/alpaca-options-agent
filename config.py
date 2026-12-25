@@ -76,6 +76,44 @@ ENABLE_CASHOUT = os.getenv('ENABLE_CASHOUT', '') == '1'
 # set it to match your own bracket + state. It is NOT tax advice.
 CASHOUT_TAX_RATE_DEFAULT = float(os.getenv('CASHOUT_TAX_RATE', '0.24'))
 
+# ── REGIME SWITCHER (opt-in observation layer — see docs/DESIGN_regime.md) ─────
+# A decision layer that reads the market regime each run and picks the strategy that
+# fits it (momentum / mean-reversion / breakout / grid / defensive). OFF by default:
+# with REGIME_ENABLE unset the agent is byte-identical to before (nothing classified,
+# nothing logged, no Discord). When ON it ONLY decides + logs + pings Discord on a
+# regime CHANGE — it does not change what trades, except that MOMENTUM (the one
+# backtested, live rule) stays the executor. The other strategies are announced and
+# logged but will not place a live order until each is backtested AND its own exec
+# flag is set — so an unvalidated strategy can never silently pollute B's track record.
+REGIME_ENABLE = os.getenv('REGIME_ENABLE', '') == '1'
+
+# Frozen, version-stamped thresholds. Pick them ONCE, in advance, and stamp the version
+# into every logged decision — so they can never be quietly tuned in hindsight (the #1
+# overfitting risk of a multi-strategy switcher). Bump the version string if you change any.
+REGIME_THRESHOLDS_VERSION = 'v1-2026-12-23'
+REGIME_ADX_TREND     = 25     # ADX >= this → a real trend (momentum or defensive)
+REGIME_ADX_CHOP      = 20     # ADX <  this → no trend (range: breakout / mean-rev / grid)
+REGIME_RSI_OVERSOLD  = 30     # RSI < this (in a range, near the low) → oversold dip
+REGIME_RANGE_LOOKBACK = 20    # bars used to locate price within its recent range
+REGIME_RANGE_LOW_FRAC = 0.35  # "near the low" = bottom 35% of the range
+REGIME_BB_PERIOD     = 20     # Bollinger-band window
+REGIME_BB_LOOKBACK   = 120    # bars used to rank how tight the bands are now
+REGIME_SQUEEZE_PCTILE = 0.15  # band-width in the bottom 15% of that window → squeeze/coiling
+REGIME_MIN_BARS      = 130    # need this many daily bars before classifying (EMA50+ADX+BB warmup)
+
+# Per-strategy LIVE-EXECUTION switches. Momentum is the only backtested rule, so it is the
+# only executor by default. Turn another on ONLY after you've backtested it (env flags below).
+# Grid and DCA need different order mechanics than a single long entry, so they stay
+# decision-only in v1 regardless of the flag (clearly logged as 'exec: not-implemented-v1').
+REGIME_EXEC = {
+    'momentum':       True,
+    'mean_reversion': os.getenv('REGIME_EXEC_MEANREV',  '') == '1',
+    'breakout':       os.getenv('REGIME_EXEC_BREAKOUT', '') == '1',
+    'grid':           False,   # v1: announce-only (multi-order ladder not implemented)
+    'dca_hold':       False,   # v1: announce-only (periodic fixed-notional buy not implemented)
+    'defensive':      False,   # never enters by definition (hold cash / protect)
+}
+
 # ── FILES ─────────────────────────────────────────────────────
 LOG_DIR   = Path(__file__).parent / 'logs'
 TRADE_LOG = LOG_DIR / 'trades.jsonl'
