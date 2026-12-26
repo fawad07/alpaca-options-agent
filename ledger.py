@@ -299,3 +299,58 @@ def tax_summary(name: str, year: int | None = None) -> dict:
         'rates': r, 'est_tax_owed': round(owed, 2),
         'note': 'ESTIMATE only — not tax advice. Reconcile against Alpaca Form 1099-DA.',
     }
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# 3) RECONCILE  — mirror the broker's book into the lot/disposal ledger each run
+# ═══════════════════════════════════════════════════════════════════════════════
+def reconcile(name: str, holdings: list, price_lookup: dict | None = None,
+              kind: str = 'exit') -> dict:
+    """Diff the broker's CURRENT crypto holdings against booked open lots, and record the
+    difference — so buys AND sells land in the tax trail without intercepting every order:
+
+      • held more than booked  → a BUY happened  → record_buy(delta @ avg entry price)
+      • booked more than held   → a SELL happened → record_disposal(delta) — this catches a
+        broker stop_limit that filled BETWEEN runs (the position simply vanished), so no sale
+        can slip past tax-logging.
+
+    The agent holds one position per symbol (no pyramiding), so a held position's
+    `avg_entry_price` is an exact lot cost. Idempotent per run; ledger-only (moves no money).
+
+    `holdings`     : [{'asset','qty','entry'}] currently held — asset already _norm-alised.
+    `price_lookup` : {asset: price} — the exit price for a vanished lot (an estimate; agent
+                     passes the last close). Falls back to the held entry, else flags unknown.
+    Returns {'buys': [(asset, qty)], 'sells': [(asset, qty, gain_loss)]}.
+    """
+    price_lookup = price_lookup or {}
+    eps = 1e-6          # crypto qty precision is 6 decimals → ignore float dust below this
+    held: dict[str, dict] = {}
+    for h in holdings:
+        a = h['asset']
+        held[a] = {'qty': float(h.get('qty') or 0), 'entry': float(h.get('entry') or 0)}
+
+    booked: dict[str, float] = {}
+    for lot in open_lots(name):
+        booked[lot['asset']] = booked.get(lot['asset'], 0.0) + float(lot.get('qty_remaining') or 0)
+
+    out = {'buys': [], 'sells': []}
+
+    # BUYS — the book shows more than the ledger has (a new/added position)
+    for a, h in held.items():
+        delta = h['qty'] - booked.get(a, 0.0)
+        if delta > eps and h['entry'] > 0:
+            record_buy(name, a, delta, h['entry'], note='reconciled from broker book')
+            out['buys'].append((a, round(delta, 10)))
+
+    # SELLS — the ledger has more than the book (a closed/reduced position, incl. a stop fill)
+    for a, qlot in booked.items():
+        delta = qlot - held.get(a, {}).get('qty', 0.0)
+        if delta > eps:
+            px = price_lookup.get(a) or held.get(a, {}).get('entry') or 0.0
+            note = 'reconciled (exit detected from book)'
+            if px <= 0:
+                note = 'EXIT PRICE UNKNOWN — supply fill price | ' + note
+            r = record_disposal(name, a, delta, px, kind=kind, note=note)
+            out['sells'].append((a, round(delta, 10), r['gain_loss']))
+
+    return out
