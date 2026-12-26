@@ -214,6 +214,44 @@ columns** are config/format, not extra logic.
 
 ---
 
+## Emergency liquidation ("flatten") + withdrawal-rail limits (design notes, 2026-12-26)
+
+### Flatten — a deliberate full exit, and its tax MUST land in the ledger
+A "sell everything → cash" is a **deliberate, owner-commanded full exit**, not a routine harvest, so
+it is **allowed** — it is *not* a Check-4 "no force-sell" violation (that check only stops the *routine
+harvest gate* from quietly liquidating a stop-protected position; an explicit flatten is the owner's own
+call). Three independent ways exist, in order of independence:
+1. **Alpaca's own UI/API "close all positions"** — one action, market-sells everything to cash, **needs
+   no bot code and cannot be blocked by any gate** → the true independent kill switch (matches the
+   standing rule: the bot must never lock the owner's money; they can always exit themselves).
+2. An optional **bot `flatten` command** — market-sells every holding via `close_position` (plumbing
+   already exists in `cashout.py` / `agent.py`; handles crypto).
+3. `cashout execute` at its maximum (sell what's needed → sell everything).
+
+**The hard rule (owner's requirement, 2026-12-26):** a flatten triggers a large **taxable event**, and
+Alpaca will **not** compute the tax for you. So **every disposal — normal exit, harvest sell, AND the
+emergency flatten — routes through the one "record realized disposal" path** that writes a Form 8949 row
+(proceeds from the actual fill, FIFO per-account basis, gain/loss, short/long tag, est. tax at the 30%
+combined default) and updates the tax-owed-YTD tally. **Flatten can never bypass tax-logging.** Result:
+the instant a flatten completes, the year-end report already holds every line — a clean sheet to hand a
+tax pro, nothing reconstructed by hand.
+- **Losses net against gains** in the same ledger, so the taxable figure is the *net* (a forced exit in a
+  downturn can realize a net loss → lower tax / carryforward).
+- **Liability is visible immediately** (the YTD tally updates in the same pass).
+- **Reconciles with Alpaca's Form 1099-DA** (proceeds 2025+, basis 2026+) — the bot's ledger is the
+  running estimate the 1099-DA doesn't give you. Estimate only; the pro finalizes.
+
+### Withdrawal-rail limits — the binding early constraint is the MINIMUM, not the maximum
+No single authoritative public cap (Alpaca's crypto agreement says it "may impose limits … in a single
+transfer or over … one day"; real figures show in-account). Indicative: **ACH ~$50k/day** (~1/day,
+~5 free/mo), **wire** no stated max (~$25/$50 fee), **crypto wallet** per-coin *minimums* (ETH ~0.01,
+USDC ~$51) + **0.5% fee + gas** + **24h new-address hold**.
+- Because Account C starts well under $1k, the ~$50k/day max is irrelevant for a long time. The real
+  early constraint is the **minimum / fee efficiency** → add a gate check that **warns when a requested
+  harvest is below the rail's floor or the fee is a large % of it.** Exact numbers → go-live checklist.
+
+---
+
 ## Locked parameters (as of 2026-12-24, +Decisions 3 & 4 on 2026-12-25)
 | Parameter | Value | Note |
 |---|---|---|
@@ -244,6 +282,8 @@ columns** are config/format, not extra logic.
 - [ ] Confirm current **withdrawable-coin list** still = BTC/ETH/ERC-20 (Alpaca wallet FAQ).
 - [ ] **Whitelist** each destination address (24-hour hold) + enable **MFA**.
 - [ ] Verify current **withdrawal fees** (~0.5% + gas as of 2026-12-25).
+- [ ] Confirm current **withdrawal limits** in-account — ACH daily cap (~$50k historically) and each coin's
+      **minimum** (the binding early constraint, e.g. ETH ~0.01 / USDC ~$51).
 
 ## Implementation notes (future — NOT built yet)
 - Extends [`cashout.py`](../cashout.py) / [`capital.py`](../capital.py) (`working_equity` already
@@ -260,6 +300,12 @@ columns** are config/format, not extra logic.
   `WASH_SALE_CRYPTO=0` (off).
 - **Tax report builder:** per-disposal rows from the closed-trade journal, FIFO per-account basis, holding-period
   tag, fed+state est-tax columns, Schedule D summary; designed to reconcile against Alpaca's Form 1099-DA.
+- **One realized-disposal logger** that *every* sell path calls (normal exit, harvest sell, flatten) → writes the
+  Form 8949 row + updates tax-owed-YTD. No sell path may bypass it.
+- **Optional `flatten` command** (paper B: simulated sell-all → cash → ledger-only full withdrawal) — each sell
+  recorded through the disposal logger above. Document the Alpaca-UI close-all as the real bot-independent exit.
+- **Rail-minimum / fee check** in the gate: warn when a requested harvest is below the rail's floor or the fee is
+  a large % of it (the early-stage binding constraint, not the max).
 - Rehearsed entirely on **paper B** first (regime trading → profit builds → bot flags a safe harvest →
   practice withdrawal → ledger + tax bucket → year-end report), until C is funded and flipped by hand.
 
