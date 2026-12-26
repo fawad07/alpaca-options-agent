@@ -92,6 +92,12 @@ LT_TAX_RATE = float(os.getenv('LT_TAX_RATE', '0.15'))
 # changes a trade or moves money. ON by default (the paper-B rehearsal needs it); set
 # HARVEST_LEDGER=0 to disable. Deposits (basis) are recorded by hand (simulated drips).
 HARVEST_LEDGER = os.getenv('HARVEST_LEDGER', '1') != '0'
+# Safety-gate knobs (harvest.py — Decision 2). Cushion is a PERCENTAGE of basis so it scales
+# as deposits grow; floor is a small absolute seatbelt for the early small-account phase.
+HARVEST_CUSHION_PCT = float(os.getenv('HARVEST_CUSHION_PCT', '0.30'))   # keep equity >= 1.30x basis
+HARVEST_FLOOR = float(os.getenv('HARVEST_FLOOR', '500'))                # keep equity >= this
+HARVEST_MIN_USEFUL = float(os.getenv('HARVEST_MIN_USEFUL', '50'))       # advisory rail minimum
+HARVEST_WALLET_FEE_PCT = float(os.getenv('HARVEST_WALLET_FEE_PCT', '0.005'))  # ~0.5% crypto-wallet fee
 
 # ── REGIME SWITCHER (opt-in observation layer — see docs/DESIGN_regime.md) ─────
 # A decision layer that reads the market regime each run and picks the strategy that
