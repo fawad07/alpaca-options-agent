@@ -98,6 +98,12 @@ HARVEST_CUSHION_PCT = float(os.getenv('HARVEST_CUSHION_PCT', '0.30'))   # keep e
 HARVEST_FLOOR = float(os.getenv('HARVEST_FLOOR', '500'))                # keep equity >= this
 HARVEST_MIN_USEFUL = float(os.getenv('HARVEST_MIN_USEFUL', '50'))       # advisory rail minimum
 HARVEST_WALLET_FEE_PCT = float(os.getenv('HARVEST_WALLET_FEE_PCT', '0.005'))  # ~0.5% crypto-wallet fee
+# Destination ledger (destinations.py — Decision 3). Only these coins are withdrawable to a
+# wallet (Alpaca: BTC/ETH/ERC-20) — SOL/LTC can't be a wallet destination (→ bank rail). The
+# default split divides an approved harvest bank/wallet when a wallet destination exists.
+HARVEST_WALLET_COINS = tuple(c.strip().upper() for c in
+                             os.getenv('HARVEST_WALLET_COINS', 'BTC,ETH').split(',') if c.strip())
+HARVEST_DEFAULT_BANK_FRAC = float(os.getenv('HARVEST_DEFAULT_BANK_FRAC', '0.5'))  # default bank share
 
 # ── REGIME SWITCHER (opt-in observation layer — see docs/DESIGN_regime.md) ─────
 # A decision layer that reads the market regime each run and picks the strategy that
