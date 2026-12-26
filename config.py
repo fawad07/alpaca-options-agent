@@ -86,6 +86,12 @@ STATE_TAX_RATE = float(os.getenv('STATE_TAX_RATE', '0.06'))
 # so ~everything is short-term; this only applies to a rare long-held lot. 15% = mid LT bracket.
 LT_TAX_RATE = float(os.getenv('LT_TAX_RATE', '0.15'))
 # Combined short-term reserve default = 24% federal + 6% state = 30% (see DESIGN_harvest.md).
+# Harvest tax ledger (ledger.py): each run, mirror the broker book into the lot/disposal tax
+# trail so every buy & sell (incl. a broker stop that fills between runs) is Form 8949-logged.
+# Crypto accounts only — Account A (options) is never touched. Ledger-only: writes CSVs, never
+# changes a trade or moves money. ON by default (the paper-B rehearsal needs it); set
+# HARVEST_LEDGER=0 to disable. Deposits (basis) are recorded by hand (simulated drips).
+HARVEST_LEDGER = os.getenv('HARVEST_LEDGER', '1') != '0'
 
 # ── REGIME SWITCHER (opt-in observation layer — see docs/DESIGN_regime.md) ─────
 # A decision layer that reads the market regime each run and picks the strategy that

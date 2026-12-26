@@ -193,6 +193,49 @@ async def run_live(account=None) -> dict:
                 placed.append(label)
                 held_syms.add(_norm(sym))
 
+        # ── harvest tax ledger: mirror the crypto book into the lot / disposal (Form 8949)
+        # trail so EVERY buy and sell — including a broker stop_limit that filled between runs
+        # — is tax-logged (the diff of held-vs-booked catches both). Ledger-only: writes CSVs,
+        # never a trade or a dollar. Crypto accounts only → Account A is untouched. Wrapped in
+        # try/except so a ledger hiccup can never break a trading run. See ledger.py / DESIGN_harvest.md.
+        if C.HARVEST_LEDGER and 'crypto' in acct_cfg.asset_classes:
+            try:
+                import ledger as LG
+                cpos, cuni = [], []
+                for hh, uni, ac in handlers:
+                    if ac == 'crypto':
+                        cpos, cuni = await hh.get_positions(s), uni
+                holdings, price_lookup = [], {}
+                for p in cpos:
+                    a = _norm(p.get('symbol'))
+                    qty = float(p.get('qty') or 0)
+                    holdings.append({'asset': a, 'qty': qty,
+                                     'entry': float(p.get('avg_entry_price') or 0)})
+                    try:
+                        cur = float(p.get('current_price') or 0)
+                        if cur <= 0 and qty:
+                            cur = float(p.get('market_value') or 0) / qty
+                        if cur > 0:
+                            price_lookup[a] = cur
+                    except Exception:
+                        pass
+                held_assets = {h2['asset'] for h2 in holdings}
+                for lot in LG.open_lots(acct_cfg.name):   # a vanished (sold) lot needs an exit price
+                    a = lot['asset']
+                    if a in price_lookup or a in held_assets:
+                        continue
+                    sym2 = next((u for u in cuni if _norm(u) == a), None)
+                    if sym2:
+                        df2 = D.fetch_bars(sym2, 'crypto')
+                        if not df2.empty:
+                            price_lookup[a] = float(df2['close'].iloc[-1])
+                res = LG.reconcile(acct_cfg.name, holdings, price_lookup)
+                if res['buys'] or res['sells']:
+                    print(f"  harvest ledger: {len(res['buys'])} buy-lot(s), "
+                          f"{len(res['sells'])} disposal(s) booked to the Form 8949 trail")
+            except Exception as e:
+                print(f"  harvest ledger skipped: {type(e).__name__}: {e}")
+
     # ── regime-switcher observation layer (opt-in: REGIME_ENABLE; default OFF) ──
     # Fully decoupled from the trade path above (free daily bars, no MCP session), so it
     # can never break trading. It DECIDES the fitting strategy per symbol, LOGS every
