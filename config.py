@@ -76,6 +76,17 @@ ENABLE_CASHOUT = os.getenv('ENABLE_CASHOUT', '') == '1'
 # set it to match your own bracket + state. It is NOT tax advice.
 CASHOUT_TAX_RATE_DEFAULT = float(os.getenv('CASHOUT_TAX_RATE', '0.24'))
 
+# State income-tax component for the harvest tax ESTIMATE (ledger.py). Default 6% is the
+# GENERIC placeholder — the average top-marginal ordinary rate across the 42 US jurisdictions
+# that tax ordinary income (range 2.50%–13.30%), chosen so the owner's actual state is never
+# needed/stored. It errs on the over-reserve (safe) side for most filers. Replace with your own
+# state's rate for precision. See docs/DESIGN_harvest.md Decision 4. NOT tax advice.
+STATE_TAX_RATE = float(os.getenv('STATE_TAX_RATE', '0.06'))
+# Long-term federal rate assumption (held > 1 year → 0/15/20%). The strategy holds days–weeks,
+# so ~everything is short-term; this only applies to a rare long-held lot. 15% = mid LT bracket.
+LT_TAX_RATE = float(os.getenv('LT_TAX_RATE', '0.15'))
+# Combined short-term reserve default = 24% federal + 6% state = 30% (see DESIGN_harvest.md).
+
 # ── REGIME SWITCHER (opt-in observation layer — see docs/DESIGN_regime.md) ─────
 # A decision layer that reads the market regime each run and picks the strategy that
 # fits it (momentum / mean-reversion / breakout / grid / defensive). OFF by default:
