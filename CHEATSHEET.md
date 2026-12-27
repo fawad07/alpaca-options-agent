@@ -91,6 +91,30 @@ in `cashout_state.json`. That puts B back to sizing off its full equity.
 
 ---
 
+## 🌾 Profit harvest + 🧯 emergency flatten (Account B, paper — Account C rehearsal)
+
+Part of the Account C payout plan, rehearsed on paper B (see [`docs/DESIGN_harvest.md`](docs/DESIGN_harvest.md)).
+All ledger-only: they log basis, disposals and estimated tax — they **never move real money**, and
+tax figures are **estimates, not tax advice**.
+
+```bash
+./run.sh harvest b              # read-only: MAX SAFE HARVEST now (profit-only/cushion/floor/tax checks)
+./run.sh harvest b 2500         # read-only: would a $2,500 harvest pass every safety check?
+
+./run.sh flatten preview b      # read-only: what selling EVERYTHING would realize + estimated tax
+./run.sh flatten reconcile b    # after you hit Alpaca's own "Close all positions": log those exits
+./run.sh flatten execute b --yes  # ACTS on paper: sell all → cash, each sell logged in the tax ledger
+```
+
+- **Flatten** is the deliberate "sell it all" lever. It is NOT gated (flattening is your choice) — its
+  one discipline is that every sell routes through the single disposal logger (`kind=flatten`), so the
+  year-end **Form 8949 / Schedule D** sheet is complete the instant it finishes: `.venv/bin/python report.py b`.
+- The **real bot-independent kill switch** is Alpaca's own UI → *Close all positions* (works even if the
+  bot is down). It files no tax math, so run `./run.sh flatten reconcile b` afterwards to log those exits.
+- `preview`/`reconcile`/`harvest` change nothing; only `flatten execute … --yes` acts (on paper).
+
+---
+
 ## Quick reference
 
 | I want to… | Command |
@@ -104,6 +128,10 @@ in `cashout_state.json`. That puts B back to sizing off its full equity.
 | Run on a timer | `./run.sh autopilot` |
 | Check a withdrawal (safe) | `./run.sh cashout preview b <amount>` |
 | Record a withdrawal | `./run.sh cashout execute b <amount> --yes` |
+| Max safe harvest right now | `./run.sh harvest b` |
+| Preview selling everything | `./run.sh flatten preview b` |
+| Emergency flatten (paper) | `./run.sh flatten execute b --yes` |
+| Year-end tax report | `.venv/bin/python report.py b` |
 | Try the regime switcher (dry) | `REGIME_ENABLE=1 AGENT_MODE=DRY_RUN DEPLOY_ACCOUNT=B .venv/bin/python agent.py` |
 | Is the market open? | `./run.sh market` |
 
