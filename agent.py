@@ -19,6 +19,7 @@ import os, sys, json, time, asyncio, datetime as dt
 from datetime import datetime
 import config as C
 import data as D
+import live_gate as LG
 import signals as S
 import strategies as ST
 from risk import RiskManager
@@ -152,6 +153,8 @@ def run_dry():
     equity = C.ACCOUNT_START
     rm = RiskManager(equity=equity, day_start_equity=equity, open_positions=0,
                      max_concurrent=acct.max_concurrent)
+    if acct.live:
+        rm.buy_limit, rm.day_limit = LG.limits()
     print(f"  Equity ${equity:,.0f} | cap {acct.max_concurrent} | assets {'+'.join(acct.asset_classes)}"
           f" | risk/trade ${rm.max_spend():,.0f}")
     handlers = _handlers(acct)
@@ -177,14 +180,22 @@ def run_dry():
 
 # ────────────────────────── LIVE PAPER (via MCP) ───────────────
 async def run_live(account=None) -> dict:
-    from mcp_client import mcp_session, account as acct_info, _norm
+    from mcp_client import mcp_session, account as acct_info, bought_today, _norm
     from accounts import current_account
     acct_cfg = account or current_account()
+    if acct_cfg.live and LG.killed():
+        print(f"\n🛑 EMERGENCY STOP is on for account {acct_cfg.name}: not connecting, nothing bought or sold.")
+        return {'account': acct_cfg.name, 'assets': "+".join(acct_cfg.asset_classes), 'equity': '',
+                'open_positions': '', 'new_trades': 0, 'exits': 0,
+                'summary': 'EMERGENCY STOP is on: nothing bought or sold; stop orders at Alpaca still work'}
+    limits = LG.limits() if acct_cfg.live else None      # read before connecting: a bad value stops the run
     handlers = _handlers(acct_cfg)
-    print(f"\n=== Agent run @ {datetime.now():%Y-%m-%d %H:%M}  [LIVE_PAPER · account {acct_cfg.name}] ===")
+    mode = 'REAL MONEY' if LG.use_real_money(acct_cfg) else 'LIVE_PAPER'
+    print(f"\n=== Agent run @ {datetime.now():%Y-%m-%d %H:%M}  [{mode} · account {acct_cfg.name}] ===")
     placed, exits_n = [], 0
     async with mcp_session(acct_cfg) as s:
         info = await acct_info(s)
+        LG.check_account(acct_cfg, info)
         equity = float(info.get('equity', C.ACCOUNT_START))
         # Size off WORKING equity (actual − anything withdrawn via the cash-out tool) so
         # money you've taken out is never re-traded. Invisible until a withdrawal is
@@ -238,6 +249,17 @@ async def run_live(account=None) -> dict:
             if ac == 'option' and not mkt:
                 continue
             exits_n += await h.manage_exits(s, pos, rm)
+
+        # Account C only: the dollar limits. Read after the sells, so a failure here can't block them.
+        if limits:
+            rm.buy_limit, rm.day_limit = limits
+            try:
+                rm.spent_today = await bought_today(s, rm.buy_limit)
+                print(f"  limits: ${rm.buy_limit:,.0f} per buy, ${rm.day_limit:,.0f} per day "
+                      f"(${rm.spent_today:,.0f} spent today)")
+            except Exception as e:
+                rm.spent_today = rm.day_limit
+                print(f"  ⚠️ no new buys: could not read today's spending — {str(e)[:160]}")
 
         # 2) ranked entries — options gated to market hours; crypto 24/7;
         #    skip any symbol we already hold (one position per symbol — no pyramiding)

@@ -16,7 +16,7 @@ except Exception:
 # DRY_RUN    : compute signals + intended option trades, print them, place NOTHING.
 #              Runs with zero setup (no Alpaca account needed). Use this to build/test.
 # LIVE_PAPER : place real orders on your Alpaca PAPER account ($100k competition account).
-#              NEVER a real-money account — this agent is paper-only by design.
+#              Accounts A and B are always paper. Real money (Account C) needs every check in live_gate.py.
 MODE = os.getenv('AGENT_MODE', 'DRY_RUN').upper()
 
 # ── ALPACA (paper) ────────────────────────────────────────────

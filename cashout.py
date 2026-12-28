@@ -93,7 +93,14 @@ def _plan_sells(positions: list, shortfall: float) -> tuple[list, float]:
 
 
 # ── PREVIEW (read-only) ─────────────────────────────────────────────────────────
+def _refuse_live(acct) -> None:
+    if acct.live:
+        raise RuntimeError(f'cash-out refused: Account {acct.name} is the real-money account and this tool is '
+                           'a paper rehearsal. Withdraw by hand on the Alpaca site.')
+
+
 async def preview(acct, amount: float, rate: float | None = None) -> dict:
+    _refuse_live(acct)
     rate = C.CASHOUT_TAX_RATE_DEFAULT if rate is None else float(rate)
     f = await facts(acct)
     amount = float(amount)
@@ -138,6 +145,7 @@ async def execute(acct, amount: float, rate: float | None = None) -> dict:
     """Perform the withdrawal on PAPER: sell what's needed, then record it in the ledger.
     Caller must have confirmed. Recomputes a fresh plan at the moment of execution. The
     withdrawal is recorded only if every sale is confirmed FILLED."""
+    _refuse_live(acct)
     rate = C.CASHOUT_TAX_RATE_DEFAULT if rate is None else float(rate)
     p = await preview(acct, amount, rate)
     if p.get('error'):

@@ -6,14 +6,15 @@ its position cap + its universes. One codebase, two deployments:
 
   • Account A  = the V1 options-only agent (cap 5, 7-symbol universe, no crypto) —
                  keeps the pure options track record untouched.
-  • Account B  = the experimental combined agent (cap 6, options + crypto).
+  • Account B  = crypto only, cap 6, paper. The rehearsal for Account C.
+  • Account C  = REAL MONEY, a copy of B's setup. Off unless every check in live_gate.py passes.
 
 Which one a run uses is set by the DEPLOY_ACCOUNT env (default 'A'). Account B's keys
 come from ALPACA_B_* env (set once you create the 2nd paper account).
 """
 from __future__ import annotations
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import config as C
 
 
@@ -29,6 +30,7 @@ class Account:
     strategies: tuple = ('MOMENTUM',) # crypto strategies allowed to BUY (see strategies.py). Anything
                                       # beyond today's rule must be switched on per account.
     ordering: str = 'confidence'      # 'universe' = V1 list-order fill; 'confidence' = strongest-first
+    live: bool = False                # True only for the real-money account (C); see live_gate.py
 
 
 # Account A — pinned to V1 behavior (do not change): options only, cap 5, 7 symbols.
@@ -59,13 +61,19 @@ ACCOUNT_B = Account(
     option_universe=(),
     crypto_universe=('BTC/USD', 'ETH/USD', 'PAXG/USD', 'LINK/USD'),  # 2026-12-28: PAXG (gold) replaced SOL, LINK replaced LTC
     # All strategies on (2026-12-28, owner's decision: it's paper money). Remove a name to stop its new
-    # buys; coins it already holds keep its sell rule. NOT for the real-money account: see
-    # docs/superpowers/specs/2026-12-28-b-all-strategies-design.md.
+    # buys; coins it already holds keep its sell rule. Account C copies this list (owner's decision, same day):
+    # see docs/ACCOUNT_C.md.
     strategies=('MOMENTUM', 'BREAKOUT', 'DIP', 'GRID', 'UNCLEAR', 'DOWNTREND'),
     ordering='confidence',
 )
 
-ACCOUNTS = {'A': ACCOUNT_A, 'B': ACCOUNT_B}
+# Account C — REAL MONEY, and off by default. Same setup as B, so what B rehearses is what C runs, plus the
+# protections in live_gate.py. Its keys come ONLY from ALPACA_LIVE_*; the paper keys never stand in.
+ACCOUNT_C = replace(ACCOUNT_B, name='C', live=True,
+                    api_key=os.getenv('ALPACA_LIVE_API_KEY', ''),
+                    secret_key=os.getenv('ALPACA_LIVE_SECRET_KEY', ''))
+
+ACCOUNTS = {'A': ACCOUNT_A, 'B': ACCOUNT_B, 'C': ACCOUNT_C}
 
 
 def get_account(name: str) -> Account:
@@ -78,14 +86,15 @@ def get_account(name: str) -> Account:
 
 
 def require_keys(acct: Account) -> None:
-    """Refuse to connect with missing keys, or with B pointed at A's keys."""
+    """Refuse to connect with missing keys, or with keys that belong to another account."""
     if not acct.api_key or not acct.secret_key:
-        prefix = 'ALPACA' if acct.name == 'A' else f'ALPACA_{acct.name}'
+        prefix = {'A': 'ALPACA', 'C': 'ALPACA_LIVE'}.get(acct.name, f'ALPACA_{acct.name}')
         raise RuntimeError(f'account {acct.name} has no keys: set {prefix}_API_KEY and '
                            f'{prefix}_SECRET_KEY')
-    if acct.name != 'A' and acct.api_key == ACCOUNT_A.api_key:
-        raise RuntimeError(f"account {acct.name} is using account A's API key; "
-                           'each account needs its own')
+    for other in (ACCOUNT_A, *ACCOUNTS.values()):
+        if acct.name != 'A' and other.name != acct.name and acct.api_key == other.api_key:
+            raise RuntimeError(f"account {acct.name} is using account {other.name}'s API key; "
+                               'each account needs its own')
 
 
 def current_account() -> Account:

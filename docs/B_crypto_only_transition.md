@@ -38,5 +38,4 @@ positions that actually closed (verified by re-fetch), so the journal stays hone
 - **A:** unchanged (pure options).
 - **B:** crypto-only, 6 slots — the paper mirror of live Account C. Starts trading crypto
   immediately (crypto is 24/7); legacy options clear Monday.
-- **C:** not built. The early prep branch was removed on 2026-12-28; when the time comes, Account B's setup
-  will be turned into C. Still not safe to run live.
+- **C:** a copy of B's setup with five real-money protections, switched off. See [ACCOUNT_C.md](ACCOUNT_C.md).

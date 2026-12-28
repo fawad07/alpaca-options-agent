@@ -48,6 +48,10 @@ class CryptoSpotHandler(InstrumentHandler):
         plan = self.plan_entry(symbol, sig, price, rm)
         if not plan:
             return {'ok': False, 'note': 'no long entry / too small'}
+        ok, why = rm.spend_ok(plan['notional'])
+        if not ok:
+            return {'ok': False, 'note': why}
+        rm.count_buy(plan['notional'])
         return {'ok': True,
                 'label': (f"BULL BUY {plan['qty']:.4f} (~${plan['notional']:,.0f}) @ ${price:,.2f}"
                           f" · stop_limit ${plan['stop_price']:,.2f} / sells {plan['sells']} [{plan['label']}]")}
@@ -151,6 +155,10 @@ class CryptoSpotHandler(InstrumentHandler):
         if not plan:
             print(f"  {symbol}: no crypto entry (long-only / too small)")
             return None
+        ok, why = rm.spend_ok(plan['notional'])
+        if not ok:
+            print(f"  {symbol}: not bought — {why}")
+            return None
         label = plan['label']
         print(f"  {symbol}: [{label}] — BUY {plan['qty']:.4f} (~${plan['notional']:,.0f}) @ ~${price:,.2f}"
               f"  stop_limit ${plan['stop_price']:,.2f}→${plan['stop_limit_price']:,.2f}"
@@ -166,6 +174,7 @@ class CryptoSpotHandler(InstrumentHandler):
             if not e.maybe_sent:
                 return None                         # definitely refused: nothing was bought
             accepted = False                        # unsure (timeout): look for the coins below
+        rm.count_buy(plan['notional'])              # sent, or maybe sent: it counts either way
         # wait for the buy to fill AND its qty to become available, then stop that qty
         fqty, held = 0.0, None
         for _ in range(8):

@@ -11,6 +11,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 import accounts, capital, cashout, config, destinations, fills, flatten, harvest, ledger as LG, mcp_client as M, report
 from instruments.crypto import CryptoSpotHandler
+from risk import RiskManager
 
 ACCT = accounts.Account(name='B', api_key='k', secret_key='s', asset_classes=('crypto',))
 run = asyncio.run
@@ -272,7 +273,7 @@ class Safety(Base):
             run(M.close_option(self.broker, 'BTC/USD'))
 
     def test_agent_does_not_claim_a_refused_buy(self):
-        rm = NS(open_positions=0, size_crypto=lambda *a: (1.0, 100.0, 15.0))
+        rm = RiskManager(equity=1000, day_start_equity=1000, open_positions=0)
         with contextlib.redirect_stdout(io.StringIO()):
             label = run(CryptoSpotHandler().scan_and_enter(self.broker, 'BTC/USD', {'direction': 'bull'}, 100, rm))
         self.assertIsNone(label)
