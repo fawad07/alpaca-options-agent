@@ -26,6 +26,9 @@ class Account:
     max_concurrent: int = 5
     option_universe: tuple = ()
     crypto_universe: tuple = ()
+    strategies: tuple = ('MOMENTUM',) # crypto strategies allowed to BUY (see strategies.py). Anything
+                                      # beyond today's rule must be switched on per account.
+    daily_loss_stop: bool = False     # no new buys once down DAILY_LOSS_LIMIT_PCT since the last close
     ordering: str = 'confidence'      # 'universe' = V1 list-order fill; 'confidence' = strongest-first
 
 
@@ -56,6 +59,11 @@ ACCOUNT_B = Account(
     max_concurrent=6,
     option_universe=(),
     crypto_universe=('BTC/USD', 'ETH/USD', 'PAXG/USD', 'LINK/USD'),  # 2026-12-28: PAXG (gold) replaced SOL, LINK replaced LTC
+    # All strategies on (2026-12-28, owner's decision: it's paper money). Remove a name to stop its new
+    # buys; coins it already holds keep its sell rule. NOT for the real-money account: see
+    # docs/superpowers/specs/2026-12-28-b-all-strategies-design.md.
+    strategies=('MOMENTUM', 'BREAKOUT', 'DIP', 'GRID', 'UNCLEAR', 'DOWNTREND'),
+    daily_loss_stop=True,
     ordering='confidence',
 )
 
