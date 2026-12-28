@@ -265,7 +265,7 @@ class Cashout(Base):
 class Safety(Base):
     def test_both_kinds_of_refusal_raise(self):
         with self.assertRaises(M.BrokerError) as c:
-            run(M.buy_crypto(self.broker, 'BTC/USD', 1))
+            run(M.buy_crypto(self.broker, 'BTC/USD', 1, 'rg-MOMENTUM-X-20260101T000000'))
         self.assertFalse(c.exception.maybe_sent)
         self.broker.refuse = {'BTC/USD'}
         with self.assertRaises(M.BrokerError):

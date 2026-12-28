@@ -45,22 +45,30 @@ Ctrl-C to stop autopilot. Your Mac must stay awake for it to keep firing.
 
 ---
 
-## 🔀 Regime switcher (Account B, opt-in — OFF by default)
+## 🔀 Strategies and labels (Account B, paper)
 
-Reads the market regime each run and picks the strategy that fits (momentum / mean-reversion /
-breakout / grid / defensive), then **logs it and pings Discord only when the regime flips**. It
-does **not** change what trades — momentum (the backtested rule) stays the only executor; the
-rest are announced-only until backtested. With the flag unset, the agent is identical to before.
+Six strategies can buy on B. Each coin carries the label of the one that bought it, and that strategy's sell
+rule applies until it is sold. None has a proven edge.
+
+| Label | Buys when | Sells at |
+|---|---|---|
+| `MOMENTUM` | uptrend, not overheated | +30% / -15% |
+| `BREAKOUT` | prices were squeezed, then close above the 20-day high | +30% / -15% |
+| `DIP` | sideways market, low and oversold | back at the 20-day average / -15% |
+| `GRID` | calm sideways market, near the bottom of its range | near the top of the range / -15% |
+| `UNCLEAR` | no clear market type | +10% / -15% |
+| `DOWNTREND` | falling market, RSI climbs back above 30 | +20% / -15% |
+| `CASH` | never; shown when no rule applies | - |
 
 ```bash
-# Dry run with the switcher ON (decides + logs + Discord; no new trade behaviour):
-REGIME_ENABLE=1 AGENT_MODE=DRY_RUN DEPLOY_ACCOUNT=B .venv/bin/python agent.py
-
-# To run it live on B, set REGIME_ENABLE=1 in .env (or the trade-b.yml GitHub Actions env).
+./run.sh strategies b        # trades, win rate, profit or loss per label (read-only)
+./run.sh signals             # what each coin would do right now (read-only)
 ```
-- Reads `logs/regime-B.jsonl` for the full replayable decision trail (one row per coin per run).
-- Account **A is never touched** by the switcher.
-- Full design + how to let a *backtested* strategy actually trade: `docs/DESIGN_regime.md`.
+- Journal: `BOUGHT 8.5523 ETH/USD [UNCLEAR]`, `SOLD ETH/USD [UNCLEAR] +10%`, and `coins: BTC=CASH, ETH=UNCLEAR`.
+- A `-15%` stop can fill at Alpaca between runs. It won't show as SOLD in the journal, but `strategies b` counts it.
+- `MOMENTUM?` means the label could not be read, so the MOMENTUM sell rule is used.
+- To stop a strategy from buying, remove its name from Account B in `accounts.py`.
+- **Daily loss stop:** B opens nothing new while it is down more than 5% since the last market close.
 
 ---
 
@@ -137,7 +145,7 @@ Only `flatten execute` trades (on paper); nothing here ever moves real money. Ta
 | Preview selling everything | `./run.sh flatten preview b` |
 | Emergency flatten (paper) | `./run.sh flatten execute b --yes` |
 | Year-end tax report | `.venv/bin/python report.py b` |
-| Try the regime switcher (dry) | `REGIME_ENABLE=1 AGENT_MODE=DRY_RUN DEPLOY_ACCOUNT=B .venv/bin/python agent.py` |
+| See results per strategy | `./run.sh strategies b` |
 | Is the market open? | `./run.sh market` |
 
 Tip: just run **`./run.sh`** with nothing after it for a numbered menu.
