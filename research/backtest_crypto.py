@@ -134,8 +134,8 @@ def main():
         L.append(f"| {name} | {bh:+.0f}% | {m['total']:+.0f}% (maxDD {m['maxdd']:.0f}%, {m['trades']} trades) | {st*100:.0f}%/{tk*100:.0f}% |")
     L += [""]
 
-    L += ["## Robust plateau — combos ranked by AVG total return across all 4 coins",
-          "(A broad good region matters more than the single top cell — a lone spike = overfit.)", "",
+    L += ["## Combos ranked by AVG total return across all 4 coins",
+          "(An average can be carried by one coin. Here it is: see the verdict.)", "",
           "| stop / take | avg total across coins |", "|---|---|"]
     for (st, tk), v in ranked[:10]:
         L.append(f"| {st*100:.1f}% / {tk*100:.0f}% | {v:+.0f}% |")
@@ -155,20 +155,25 @@ def main():
         L.append(f"| **ALL** | {len(oos_all)} | **{np.mean(oos_all):+.1f}%** | **{np.mean(bh_all):+.1f}%** | **{'yes' if np.mean(oos_all)>np.mean(bh_all) else 'no'}** |")
     L += [""]
 
-    # recommended robust range = the parameter box covering the top plateau cells
+    # parameter box covering the top cells (descriptive only)
     top = [k for k, _ in ranked[:6]]
     sset = sorted({k[0] for k in top}); tset = sorted({k[1] for k in top})
-    L += ["## Recommended ROBUST RANGES (from the plateau, to confirm live on paper)",
+    L += ["## Ranges covered by the top 6 combos (NOT shown to be robust)",
           f"- **Stop %:** {min(sset)*100:.0f}–{max(sset)*100:.0f}%",
           f"- **Take-profit %:** {min(tset)*100:.0f}–{max(tset)*100:.0f}%",
           f"- **Position size:** from the 2%-risk rule ÷ stop%, capped at a max-notional (start 15%). "
           "Size scales risk, not edge, so it's a risk choice, not an optimization target.",
           "",
-          "## Honest verdict",
-          "- These ranges are a **robust region**, not a magic number — pick from the middle of the plateau.",
-          "- Read the buy-and-hold column carefully: in a multi-year crypto bull run, **beating buy-and-hold on "
-          "total return is hard**; the strategy's value is **lower drawdown / defined risk**, not out-gunning a hold.",
-          "- Nothing is decided until it also survives **live paper** on account B.", ""]
+          # Written by hand for the 2021-01 → 2026-09 data. Re-check every number if the data changes.
+          '## Honest verdict',
+          '- **No robust setting was found.** The positive averages above come from SOL alone. Without SOL, all 49 stop/take combinations lost money on average.',
+          "- **SOL's own result is unreliable:** its price file is missing 418 days (mostly July 2023 to August 2024).",
+          '- **It did not beat buy-and-hold** on unseen data for any of the four coins.',
+          '- **It did not reliably lower drawdown.** Measured daily at the live 15% / 30% setting, the worst drop was slightly deeper than holding for BTC (-79% vs -77%) and ETH (-87% vs -79%), and shallower for LTC (-73% vs -89%) and SOL (-73% vs -96%).',
+          '- The maxDD column above is measured only when trades close, so it understates the real drop.',
+          '- **Coins changed on 2026-12-28:** Account B now trades PAXG and LINK instead of SOL and LTC. These results cover the OLD list.',
+          '- The 15% / 30% live setting is a risk choice, not a proven one. Paper trading on Account B tests that the bot runs correctly; it does not by itself prove an edge.',
+          ""]
 
     open(REPORT, "w").write("\n".join(L) + "\n")
     print("\n".join(L[:4]))

@@ -6,7 +6,7 @@ touch real funds.
 
 Two accounts:
 - **A** = stable, options-only (the clean research account — never withdrawn from)
-- **B** = crypto-only since 2026-11-27 (BTC/ETH/PAXG/LTC; PAXG = gold, replaced SOL 2026-12-28); the 24/7 paper mirror of the future
+- **B** = crypto-only since 2026-11-27 (BTC/ETH/PAXG/LINK; on 2026-12-28 PAXG, i.e. gold, replaced SOL and LINK replaced LTC); the 24/7 paper mirror of the future
   real-money Account C. (Was options + crypto before the switch.)
 
 ---

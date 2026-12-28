@@ -9,7 +9,7 @@ from test_tax_ledger import Base, FakeBroker, pos
 import accounts, agent
 from instruments.crypto import CryptoSpotHandler, _sell_qty
 
-COINS = ('BTC/USD', 'ETH/USD', 'PAXG/USD', 'LTC/USD')
+COINS = ('BTC/USD', 'ETH/USD', 'PAXG/USD', 'LINK/USD')
 ACCT = accounts.Account(name='B', api_key='k', secret_key='s', asset_classes=('crypto',),
                         max_concurrent=6, crypto_universe=COINS)
 
