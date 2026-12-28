@@ -46,7 +46,7 @@ CLOSE_BEFORE_EXPIRY_DAYS = 2     # force-close any option with <= this many days
 # ── CRYPTO (v2 — spot, long-only) ─────────────────────────────
 # Numbers from the WS1 backtest robust range (stop 12–20% / TP 25–40%); mid-plateau.
 # Broker holds the stop (Alpaca crypto supports a standalone stop order, not a bracket).
-CRYPTO_UNIVERSE          = ['BTC/USD', 'ETH/USD', 'SOL/USD', 'LTC/USD']
+CRYPTO_UNIVERSE          = ['BTC/USD', 'ETH/USD', 'PAXG/USD', 'LTC/USD']   # keep equal to account B's list
 CRYPTO_STOP_PCT          = 0.15    # broker stop distance below entry
 CRYPTO_TP_PCT            = 0.30    # take-profit distance above entry (agent-managed — no OCO on crypto)
 CRYPTO_MAX_NOTIONAL_PCT  = 0.15    # cap one coin's notional vs equity
@@ -95,10 +95,10 @@ HARVEST_FLOOR = float(os.getenv('HARVEST_FLOOR', '500'))                # keep e
 HARVEST_MIN_USEFUL = float(os.getenv('HARVEST_MIN_USEFUL', '50'))       # advisory rail minimum
 HARVEST_WALLET_FEE_PCT = float(os.getenv('HARVEST_WALLET_FEE_PCT', '0.005'))  # ~0.5% crypto-wallet fee
 # Destination ledger (destinations.py — Decision 3). Only these coins are withdrawable to a
-# wallet (Alpaca: BTC/ETH/ERC-20) — SOL/LTC can't be a wallet destination (→ bank rail). The
+# wallet (Alpaca: BTC/ETH/ERC-20) — LTC (and SOL) can't be a wallet destination (→ bank rail). The
 # default split divides an approved harvest bank/wallet when a wallet destination exists.
 HARVEST_WALLET_COINS = tuple(c.strip().upper() for c in
-                             os.getenv('HARVEST_WALLET_COINS', 'BTC,ETH').split(',') if c.strip())
+                             os.getenv('HARVEST_WALLET_COINS', 'BTC,ETH,PAXG').split(',') if c.strip())
 HARVEST_DEFAULT_BANK_FRAC = float(os.getenv('HARVEST_DEFAULT_BANK_FRAC', '0.5'))  # default bank share
 
 # ── REGIME SWITCHER (opt-in observation layer — see docs/DESIGN_regime.md) ─────

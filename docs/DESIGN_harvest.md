@@ -268,7 +268,7 @@ USDC ~$51) + **0.5% fee + gas** + **24h new-address hold**.
 | Working-capital floor | **small, default $500** (configurable) | Decision 2 |
 | Mid-drawdown | not a gate (info note only) | Decision 2 |
 | Destination | **both** bank + wallet, splittable by $; configurable default split | Decision 3 |
-| Wallet-eligible coins | **BTC/ETH only** (ERC-20 set); SOL/LTC → bank rail; auto-routed | Decision 3 |
+| Wallet-eligible coins | **BTC/ETH/PAXG**; LTC → bank rail; auto-routed | Decision 3 |
 | Destination identity | **nickname only**; real addresses live in Alpaca's whitelist | Decision 3 |
 | Wallet-transfer tax default | transfer to own wallet = **not a realization** (defer); only bank-leg sale taxable — **estimate, confirm w/ tax pro** | Decision 3 |
 | Tax reserve (combined) | **30%** = 24% federal + **6% state** (avg of 42 taxing jurisdictions); both editable | Decision 4 |
@@ -307,6 +307,11 @@ withdrawn money so it's never re-traded) and the `withdrawals-B.csv` ledger.
   batch are split across its fills by size: exact in total, approximate per line. A **wallet transfer** of
   coins is flagged but not yet removed from the lots; that must be built before C's wallet rail is used.
   Alpaca's history is the source, so keep a copy of each year's report.
+- 🔄 **PAXG replaced SOL on B (2026-12-28).** PAXG (Pax Gold) is an ERC-20 token, so it can go to a wallet
+  under Alpaca's "all ERC-20" rule; SOL cannot. Chosen for the payout rail, **not** for a proven edge.
+  Before C: confirm PAXG's minimum and network fee in-app (Alpaca's public table doesn't list it), and ask
+  a tax pro about gold held over a year: it may be taxed as a collectible (up to 28% federal), while the
+  ledger assumes 15%. Sales within a year are unaffected.
 - ✅ **Safety gate** (Decision 2) → [`harvest.py`](../harvest.py): profit-only / cushion / no-force-sell /
   tax-reserve / floor checks + `max_safe_harvest`; plus the **rail-minimum / fee advisory** (warn when an
   amount is below the rail floor or the fee is a large % — the early-stage binding constraint, not the max).
@@ -323,7 +328,7 @@ withdrawn money so it's never re-traded) and the `withdrawals-B.csv` ledger.
   bot-independent kill switch, with `flatten.py reconcile` to refresh the ledger afterwards.
 - Config knobs (all in [`config.py`](../config.py)): `HARVEST_CUSHION_PCT=0.30`, `HARVEST_FLOOR=500`,
   `CASHOUT_TAX_RATE=0.24` (federal), `STATE_TAX_RATE=0.06` (→ 30% combined), `HARVEST_DEFAULT_BANK_FRAC`,
-  `HARVEST_WALLET_COINS=BTC,ETH`, `HARVEST_MIN_USEFUL`, `HARVEST_WALLET_FEE_PCT` (wash-sale is off for crypto).
+  `HARVEST_WALLET_COINS=BTC,ETH,PAXG`, `HARVEST_MIN_USEFUL`, `HARVEST_WALLET_FEE_PCT` (wash-sale is off for crypto).
 - ⏳ **Still future (not requested yet):** dashboard surfaces (basis · equity · harvestable · tax owed ·
   **max-safe-harvest** · default split); deposits are recorded by hand (by design).
 - Rehearsed entirely on **paper B** first (regime trading → profit builds → bot flags a safe harvest →
