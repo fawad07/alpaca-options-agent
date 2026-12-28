@@ -65,6 +65,15 @@ def _handlers(account):
     return hs
 
 
+NO_DATA = 'no usable price data'
+
+
+def _no_data(skipped) -> str:
+    """'' if every symbol had prices, else a warning naming the ones that could not be checked."""
+    syms = [sym for sym, _, why in skipped if why == NO_DATA]
+    return f"⚠️ {NO_DATA}: {', '.join(syms)}" if syms else ''
+
+
 def _ranked_signals(handlers, ordering='confidence'):
     """Gather actionable, handler-supported signals across the given asset classes.
     ordering='confidence' → strongest-first (options + crypto compete for the shared cap).
@@ -74,9 +83,10 @@ def _ranked_signals(handlers, ordering='confidence'):
     for h, uni, ac in handlers:
         for sym in uni:
             df = D.fetch_bars(sym, ac)
-            if df.empty:
-                skipped.append((sym, ac, 'no data')); continue
-            sig = S.signal(df); price = float(df['close'].iloc[-1])
+            sig = S.signal(df)
+            if sig['reason'] == S.NOT_ENOUGH_DATA:      # download failed, or too few days to judge
+                skipped.append((sym, ac, NO_DATA)); continue
+            price = float(df['close'].iloc[-1])
             if sig['direction'] == 'neutral' or sig['confidence'] < C.MIN_CONFIDENCE:
                 skipped.append((sym, ac, f"no signal ({sig['reason']})")); continue
             if not h.wants(sig):
@@ -112,9 +122,11 @@ def run_dry():
             print(f"  [skip]     {sym:8} {ac:6} conf {conf:.2f} — {prev.get('note')}"); continue
         filled += 1
         print(f"  [FILL {filled}/{acct.max_concurrent}] {sym:8} {ac:6} conf {conf:.2f} — {prev['label']}")
-    if skipped:
-        print(f"  ({len(skipped)} not actionable: " +
-              ", ".join(f"{s}" for s, _, _ in skipped[:14]) + ")")
+    quiet = [s for s, _, why in skipped if why != NO_DATA]
+    if quiet:
+        print(f"  ({len(quiet)} not actionable: " + ", ".join(quiet[:14]) + ")")
+    if _no_data(skipped):
+        print(f"  {_no_data(skipped)}")
 
 
 # ────────────────────────── LIVE PAPER (via MCP) ───────────────
@@ -178,7 +190,11 @@ async def run_live(account=None) -> dict:
 
         # 2) ranked entries — options gated to market hours; crypto 24/7;
         #    skip any symbol we already hold (one position per symbol — no pyramiding)
-        ranked, _ = _ranked_signals(handlers, acct_cfg.ordering)
+        ranked, skipped = _ranked_signals(handlers, acct_cfg.ordering)
+        no_data = _no_data(skipped)
+        checked_any = bool(ranked) or any(why != NO_DATA for _, _, why in skipped)
+        if no_data:
+            print(f"  {no_data}")
         if not mkt:
             ranked = [c for c in ranked if c[2] != 'option']
         signals_n = len(ranked)
@@ -230,10 +246,14 @@ async def run_live(account=None) -> dict:
     if exits_n:
         parts.append(f"closed {exits_n} position(s)")
     if not placed:
-        if signals_n == 0:
+        if signals_n == 0 and not checked_any:
+            parts.append("nothing could be checked")
+        elif signals_n == 0:
             parts.append("no signal — nothing actionable across options + crypto")
         else:
             parts.append(f"{signals_n} signal(s) ranked but none opened (cap full / risk gate / no contract)")
+    if no_data:
+        parts.append(no_data)
 
     # tell the user on Discord when the agent actually acted (bought / closed).
     # no-op if DISCORD_WEBHOOK_URL isn't set, so this never breaks a run.

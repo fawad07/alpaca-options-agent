@@ -16,6 +16,9 @@ import pandas as pd
 import config as C
 
 
+NOT_ENOUGH_DATA = 'not enough data'      # the prices are missing or too short to judge, not a quiet market
+
+
 def add_features(df: pd.DataFrame) -> pd.DataFrame:
     df = df.copy()
     c = df['close']
@@ -35,7 +38,7 @@ def add_features(df: pd.DataFrame) -> pd.DataFrame:
 def signal(df: pd.DataFrame) -> dict:
     """Return {'direction','confidence','reason'} from the latest bar."""
     if df is None or len(df) < C.EMA_SLOW + 5:
-        return {'direction': 'neutral', 'confidence': 0.0, 'reason': 'not enough data'}
+        return {'direction': 'neutral', 'confidence': 0.0, 'reason': NOT_ENOUGH_DATA}
     f = add_features(df).iloc[-1]
     ema_fast, ema_slow, rsi = f['EMA_fast'], f['EMA_slow'], f['RSI']
     trend_up = ema_fast > ema_slow
