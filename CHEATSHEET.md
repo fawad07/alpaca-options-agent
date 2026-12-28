@@ -68,7 +68,8 @@ rule applies until it is sold. None has a proven edge.
 - A `-15%` stop can fill at Alpaca between runs. It won't show as SOLD in the journal, but `strategies b` counts it.
 - `MOMENTUM?` means the label could not be read, so the MOMENTUM sell rule is used.
 - To stop a strategy from buying, remove its name from Account B in `accounts.py`.
-- **Daily loss stop:** B opens nothing new while it is down more than 5% since the last market close.
+- **Daily loss stop (A and B):** nothing new is opened while the account is down 5% or more since the last
+  market close. Coins and options already held keep their normal sell rules.
 
 ---
 

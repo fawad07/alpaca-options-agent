@@ -40,8 +40,8 @@ If two want the same coin, the first in this list gets it. One label per coin at
 - **One buy per coin, per strategy, per day,** so a coin that is stopped out is not bought straight back
   by the same strategy.
 - **Existing limits stay:** 6 slots, the daily loss stop, long-only, paper-only. Building this showed that the
-  daily loss stop had never worked (it compared today's equity with itself). It is fixed for B and unchanged
-  for A, which has the same problem.
+  daily loss stop had never worked (it compared today's equity with itself). It was fixed for B here, and
+  for A in a follow-up the same day.
 
 ## Where the label lives
 In Alpaca's `client_order_id` on the buy order, for example `rg-DIP-LINKUSD-20261227`. The cloud runs keep

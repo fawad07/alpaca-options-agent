@@ -33,7 +33,7 @@ ACCOUNT_START = 100_000.0   # competition starting balance
 # ── RISK GATES (judges explicitly want these) ────────────────
 MAX_RISK_PER_TRADE_PCT = 0.02    # never risk >2% of equity on one option trade
 MAX_CONCURRENT         = 6       # at most 6 open positions at once (options + crypto combined)
-DAILY_LOSS_LIMIT_PCT   = 0.05    # stop opening new trades if down >5% on the day
+DAILY_LOSS_LIMIT_PCT   = 0.05    # no new trades once down 5% since the last market close (every account)
 DEFINED_RISK_ONLY      = True    # only BUY options (long calls/puts) — never sell naked
 MIN_DTE                = 14      # days-to-expiry floor (avoid gamma/theta cliff)
 MAX_DTE                = 60      # days-to-expiry ceiling
