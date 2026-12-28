@@ -15,7 +15,8 @@
   Install (done by the session, repeatable):
     mkdir -p ~/.riskgate ~/Library/Logs
     cp autopilot_once.sh ~/.riskgate/ && chmod +x ~/.riskgate/autopilot_once.sh
-    cp deploy/com.riskgate.autopilot.plist ~/Library/LaunchAgents/
+    sed "s#/Users/owner#$HOME#g" deploy/com.riskgate.autopilot.plist > ~/Library/LaunchAgents/com.riskgate.autopilot.plist
+      (/Users/owner below is a placeholder; launchd needs your real home folder, which this fills in)
     launchctl bootout  gui/$(id -u)/com.riskgate.autopilot 2>/dev/null
     launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.riskgate.autopilot.plist
   Run once now:   launchctl kickstart -k gui/$(id -u)/com.riskgate.autopilot
