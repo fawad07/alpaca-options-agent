@@ -60,11 +60,11 @@ One-off check run 2026-12-28 on daily prices from 2022-03-08 to 2026-12-27, at t
 | PAXG/USD | +118% | +75% | 8 | -35% / -36% | 80% |
 | LINK/USD | -47% | -41% | 34 | -67% / -76% | 20% |
 
-- **Still no edge.** Real timing skill would usually score about 95% or more in the last column (1,000 date-shifted copies of each coin's signals).
+- **Still no edge.** Real timing skill would usually score about 95% or more in the last column (1,000 date-shifted copies of each coin's signals). Scores move by about 3 points from one random draw to the next; using every possible shift gives BTC 37%, ETH 61%, PAXG 83%, LINK 20%.
 - **Gold carries the result.** Without PAXG, all 49 stop/take combinations lost money on average; with it, 2 of 49 were positive, and only slightly. PAXG made just 8 trades and was held 82% of the time while gold rose.
 - **LINK lost money with all 49 combinations.**
-- **Unseen windows (30, about 6 months each; BTC, ETH and LINK from March 2021):** the live setting averaged +1%, against +23% for holding.
-- **Whole account at the live position size (about 13% per coin):** strategy -11% with a worst drop of -27%; holding the same amounts +3% with a worst drop of -39%. The strategy's drop was smaller here, but it was in cash more of the time and still finished behind.
+- **Unseen windows (30, about 6 months each; BTC, ETH and LINK from March 2021):** the live setting averaged +1%, against +23% for holding. The exact start date matters: across 76 start dates from January to May 2021, the strategy averaged between -2% and +5% and holding between +12% and +26%. The strategy was behind every time.
+- **Whole account at the live position size (about 13% per coin):** strategy -11% with a worst drop of -27%; holding the same amounts +3% with a worst drop of -39%. The strategy's drop was smaller here, but it was in cash more of the time and still finished behind. This lets the bot buy again the day after a sale; waiting one more day, as the per-coin table does, gives -6% with a worst drop of -25%.
 
 Limits:
 - PAXG prices are from Yahoo because Alpaca's history is missing 971 days. On shared days they differ by 0.07% at the median and 6% at most. The other coins use Alpaca prices.
