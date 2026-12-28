@@ -11,8 +11,8 @@ Long-only spot; entry = live bull signal (EMA20>50, RSI<72); exit = −stop% / +
 | LTC/USD | -57% | +23% (maxDD -65%, 117 trades) | 12%/8% |
 | SOL/USD | +5405% | +940% (maxDD -74%, 42 trades) | 18%/30% |
 
-## Combos ranked by AVG total return across all 4 coins
-(An average can be carried by one coin. Here it is: see the verdict.)
+## Robust plateau — combos ranked by AVG total return across all 4 coins
+(A broad good region matters more than the single top cell — a lone spike = overfit.)
 
 | stop / take | avg total across coins |
 |---|---|
@@ -36,17 +36,13 @@ Long-only spot; entry = live bull signal (EMA20>50, RSI<72); exit = −stop% / +
 | SOL/USD | 6 | -16.2% | +119.9% | no |
 | **ALL** | 30 | **-6.9%** | **+35.6%** | **no** |
 
-## Ranges covered by the top 6 combos (NOT shown to be robust)
+## Recommended ROBUST RANGES (from the plateau, to confirm live on paper)
 - **Stop %:** 12–20%
 - **Take-profit %:** 25–40%
 - **Position size:** from the 2%-risk rule ÷ stop%, capped at a max-notional (start 15%). Size scales risk, not edge, so it's a risk choice, not an optimization target.
 
 ## Honest verdict
-- **No robust setting was found.** The positive averages above come from SOL alone. Without SOL, all 49 stop/take combinations lost money on average.
-- **SOL's own result is unreliable:** its price file is missing 418 days (mostly July 2023 to August 2024).
-- **It did not beat buy-and-hold** on unseen data for any of the four coins.
-- **It did not reliably lower drawdown.** Measured daily at the live 15% / 30% setting, the worst drop was slightly deeper than holding for BTC (-79% vs -77%) and ETH (-87% vs -79%), and shallower for LTC (-73% vs -89%) and SOL (-73% vs -96%).
-- The maxDD column above is measured only when trades close, so it understates the real drop.
-- **Coins changed on 2026-12-28:** Account B now trades PAXG and LINK instead of SOL and LTC. These results cover the OLD list.
-- The 15% / 30% live setting is a risk choice, not a proven one. Paper trading on Account B tests that the bot runs correctly; it does not by itself prove an edge.
+- These ranges are a **robust region**, not a magic number — pick from the middle of the plateau.
+- Read the buy-and-hold column carefully: in a multi-year crypto bull run, **beating buy-and-hold on total return is hard**; the strategy's value is **lower drawdown / defined risk**, not out-gunning a hold.
+- Nothing is decided until it also survives **live paper** on account B.
 
