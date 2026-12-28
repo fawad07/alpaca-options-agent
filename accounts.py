@@ -46,11 +46,12 @@ ACCOUNT_A = Account(
 # the time C is funded there's a real track record of exactly what it does. Was options+crypto
 # until 2026-11-27 (that ended the original A-vs-B options comparison — a deliberate choice).
 # Legacy options held at the switch are auto-liquidated by the agent at the next market open.
-# Keys fall back to the MAIN account if ALPACA_B_* isn't set.
+# Keys come ONLY from ALPACA_B_*. They never fall back to account A's: a missing key must stop
+# a B command, not quietly point it at A's positions.
 ACCOUNT_B = Account(
     name='B',
-    api_key=os.getenv('ALPACA_B_API_KEY', C.ALPACA_API_KEY),
-    secret_key=os.getenv('ALPACA_B_SECRET_KEY', C.ALPACA_SECRET_KEY),
+    api_key=os.getenv('ALPACA_B_API_KEY', ''),
+    secret_key=os.getenv('ALPACA_B_SECRET_KEY', ''),
     asset_classes=('crypto',),
     max_concurrent=6,
     option_universe=(),
@@ -61,9 +62,29 @@ ACCOUNT_B = Account(
 ACCOUNTS = {'A': ACCOUNT_A, 'B': ACCOUNT_B}
 
 
+def get_account(name: str) -> Account:
+    """Look an account up by name, any letter case. An unknown name STOPS the command —
+    it never falls through to a different account."""
+    acct = ACCOUNTS.get(str(name).strip().upper())
+    if acct is None:
+        raise SystemExit(f"unknown account {name!r} (use {' or '.join(ACCOUNTS)})")
+    return acct
+
+
+def require_keys(acct: Account) -> None:
+    """Refuse to connect with missing keys, or with B pointed at A's keys."""
+    if not acct.api_key or not acct.secret_key:
+        prefix = 'ALPACA' if acct.name == 'A' else f'ALPACA_{acct.name}'
+        raise RuntimeError(f'account {acct.name} has no keys: set {prefix}_API_KEY and '
+                           f'{prefix}_SECRET_KEY')
+    if acct.name != 'A' and acct.api_key == ACCOUNT_A.api_key:
+        raise RuntimeError(f"account {acct.name} is using account A's API key; "
+                           'each account needs its own')
+
+
 def current_account() -> Account:
     """The account this deployment runs (DEPLOY_ACCOUNT env; default 'A')."""
-    return ACCOUNTS.get(os.getenv('DEPLOY_ACCOUNT', 'A'), ACCOUNT_A)
+    return get_account(os.getenv('DEPLOY_ACCOUNT') or 'A')
 
 
 def default_account() -> Account:

@@ -4,11 +4,19 @@ The agent opens ONE session per run and calls tools through it.
 Alpaca wraps results as {"_alpaca_mcp_security":..., "data": ...}; we unwrap `data`.
 """
 from __future__ import annotations
-import json
+import asyncio, json, re, time
 from contextlib import asynccontextmanager
 from mcp import ClientSession
 from mcp.client.stdio import stdio_client
 from mcp_test import server_params   # reuse the paper-keyed server launch
+
+
+class BrokerError(RuntimeError):
+    """Alpaca (or its MCP server) said NO. `maybe_sent` is True when we can't be sure the
+    request didn't go through (a timeout, a 5xx) — never blindly retry an order then."""
+    def __init__(self, msg: str, maybe_sent: bool = False, order_id: str | None = None):
+        super().__init__(msg)
+        self.maybe_sent, self.order_id = maybe_sent, order_id
 
 
 def _parse(result):
@@ -26,14 +34,33 @@ def _parse(result):
 @asynccontextmanager
 async def mcp_session(account=None):
     """Open an MCP session for `account` (defaults to the single ALPACA_* account)."""
-    async with stdio_client(server_params(account)) as (read, write):
-        async with ClientSession(read, write) as session:
-            await session.initialize()
-            yield session
+    try:
+        async with stdio_client(server_params(account)) as (read, write):
+            async with ClientSession(read, write) as session:
+                await session.initialize()
+                yield session
+    except Exception as e:
+        # The MCP library wraps errors in a group whose text hides the real reason. Unwrap it.
+        while len(getattr(e, 'exceptions', ())) == 1:
+            e = e.exceptions[0]
+        raise e
 
 
 async def call(session, tool: str, args: dict | None = None):
-    return _parse(await session.call_tool(tool, args or {}))
+    """Call one MCP tool and return its data. A refusal RAISES BrokerError — it must never
+    look like success. Refusals arrive in two shapes: most tools set `isError`; the order
+    tools return a normal result whose data is {"error": {...}}."""
+    result = await session.call_tool(tool, args or {})
+    data = _parse(result)
+    if getattr(result, 'isError', False):
+        text = str(data)
+        raise BrokerError(f'{tool}: {text[:300]}',
+                          maybe_sent=not re.search(r'HTTP error 4\d\d', text))
+    if isinstance(data, dict) and isinstance(data.get('error'), dict):
+        status = str(data['error'].get('http_status') or '')
+        raise BrokerError(f"{tool}: {str(data['error'])[:300]}",
+                          maybe_sent=not status.startswith('4'))
+    return data
 
 
 # ── high-level helpers the agent uses ─────────────────────────
@@ -42,6 +69,15 @@ import datetime as _dt
 
 async def account(session) -> dict:
     return await call(session, 'get_account_info') or {}
+
+
+async def assert_paper_account(session) -> None:
+    """Refuse unless the account on THIS live connection is a paper account. Asks Alpaca
+    rather than trusting a setting: paper account numbers start with 'PA'. Fails closed."""
+    number = str((await account(session)).get('account_number') or '')
+    if not number.startswith('PA'):
+        raise RuntimeError('refused: Alpaca did not identify this as a PAPER account '
+                           '(account number does not start with "PA"). Nothing was sold.')
 
 
 def _rows(data) -> list:
@@ -105,6 +141,67 @@ async def buy_option(session, option_symbol: str, qty: int) -> dict:
 async def close_option(session, option_symbol: str, percentage: float = 100.0) -> dict:
     return await call(session, 'close_position',
                       {'symbol_or_asset_id': option_symbol, 'percentage': percentage})
+
+
+# ── sell and CONFIRM (cash-out / flatten) ─────────────────────
+_DEAD = {'canceled', 'expired', 'rejected', 'suspended', 'done_for_day'}
+
+
+async def submit_close(session, symbol: str, percentage: float = 100.0,
+                       tries: int = 3, pause: float = 2.0) -> str:
+    """Submit a close and return its order id. Retries only a definite refusal — right after
+    cancelling stops, Alpaca can briefly still hold the coins. Never retries a maybe-sent one."""
+    for attempt in range(1, tries + 1):
+        try:
+            order = await call(session, 'close_position',
+                               {'symbol_or_asset_id': symbol, 'percentage': percentage})
+            break
+        except BrokerError as e:
+            if e.maybe_sent or attempt == tries:
+                raise
+            await asyncio.sleep(pause)
+    oid = order.get('id') if isinstance(order, dict) else None
+    if not oid:
+        raise BrokerError(f'close {symbol}: no order id came back, so the sale cannot be '
+                          'confirmed', maybe_sent=True)
+    return str(oid)
+
+
+async def wait_filled(session, order_id: str, timeout: float = 30.0, poll: float = 1.0) -> dict:
+    """Return the order once it is completely filled; raise BrokerError if it dies or is
+    still unfilled at the timeout. An ACCEPTED order is not a sale — only a fill is."""
+    deadline, status, filled = time.monotonic() + timeout, 'unknown', '0'
+    while True:
+        try:
+            o = await call(session, 'get_order_by_id', {'order_id': order_id}) or {}
+            status, filled = str(o.get('status')), o.get('filled_qty') or '0'
+        except BrokerError:
+            o = {}                                    # a failed look-up: keep checking
+        if o and status == 'filled':
+            return o
+        if status in _DEAD or time.monotonic() >= deadline:
+            raise BrokerError(f'order not completely filled (status {status}, filled '
+                              f'{filled})', maybe_sent=True, order_id=order_id)
+        await asyncio.sleep(poll)
+
+
+async def activities(session, kind: str, page_size: int = 100) -> list:
+    """EVERY account activity of one type (e.g. 'FILL', 'CFEE'), oldest first, all pages."""
+    out, seen, token = [], set(), None
+    while True:
+        args = {'activity_types': [kind], 'direction': 'asc', 'page_size': page_size}
+        if token:
+            args['page_token'] = token
+        data = await call(session, 'get_account_activities', args)
+        rows = _rows(data)
+        if not rows and data not in (None, [], {}, {'result': []}):
+            raise BrokerError(f'unexpected {kind} activity format: {str(data)[:120]}')
+        fresh = [r for r in rows if r['id'] not in seen]
+        seen.update(r['id'] for r in fresh)
+        out += fresh
+        if len(rows) < page_size or not fresh:
+            return out
+        token = rows[-1]['id']
 
 
 # ── crypto spot (v2) ──────────────────────────────────────────

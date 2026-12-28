@@ -26,8 +26,9 @@ SERVER_CMD = _resolve_server_cmd()
 
 def server_params(account=None) -> StdioServerParameters:
     """Launch the MCP server keyed to `account` (defaults to the single ALPACA_* account)."""
-    from accounts import default_account
+    from accounts import default_account, require_keys
     acct = account or default_account()
+    require_keys(acct)
     env = {**os.environ,
            'ALPACA_API_KEY': acct.api_key,
            'ALPACA_SECRET_KEY': acct.secret_key,
