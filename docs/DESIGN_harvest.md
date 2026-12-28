@@ -4,10 +4,10 @@
 2026-12-25); NOT flipped to live C.** This is the plan for how the future real-money **Account C** will
 pay its owner back, now **rehearsed end-to-end on paper Account B**, building on the existing cash-out
 rehearsal tool ([`DESIGN_cashout.md`](DESIGN_cashout.md)) and the [regime switcher](DESIGN_regime.md)
-(both on B). Built modules: `ledger.py` (deposits→basis + the one FIFO disposal logger, wired into
-`agent.py` via book reconciliation), `harvest.py` (safety gate, Decision 2), `destinations.py` (dual
+(both on B). Built modules: `ledger.py` (deposits→basis + the FIFO tax ledger), `fills.py`
+(rebuilds that ledger from Alpaca's own fill + fee records), `harvest.py` (safety gate, Decision 2), `destinations.py` (dual
 bank+wallet ledger, Decision 3), `report.py` (Form 8949 / Schedule D builder, Decision 4), and
-`flatten.py` (emergency full-exit → every sell logged through the one disposal logger). The only
+`flatten.py` (emergency full-exit → every sell confirmed filled, then booked at its real price). The only
 simulated step is the actual money-leaves-the-account transfer (standing rule); deposits are recorded by
 hand. Next step is go-live on C, by hand (checklist below).
 
@@ -294,10 +294,19 @@ USDC ~$51) + **0.5% fee + gas** + **24h new-address hold**.
 Each design bullet maps to the module that now implements it. Builds on
 [`cashout.py`](../cashout.py) / [`capital.py`](../capital.py) (`working_equity` already excludes
 withdrawn money so it's never re-traded) and the `withdrawals-B.csv` ledger.
-- ✅ **Deposits ledger → `basis`, and the ONE FIFO disposal logger** → [`ledger.py`](../ledger.py).
+- ✅ **Deposits ledger → `basis`, and the ONE FIFO tax ledger** → [`ledger.py`](../ledger.py).
   Basis is kept independent of `capital.contributed` so the rehearsal mirrors C's drip deposits without
-  corrupting B's live cash-out accounting. Wired into [`agent.py`](../agent.py) each run via
-  `ledger.reconcile(...)` (mirrors the broker book → catches buys AND between-run stop fills).
+  corrupting B's live cash-out accounting. 
+- ✅ **Broker-sourced rebuild** (2026-12-28) → [`fills.py`](../fills.py). `harvest`, `flatten` and `report`
+  download every fill and crypto fee from Alpaca and rebuild `lots-*` / `disposals-*` from scratch. This
+  replaced the per-run "compare the book and guess the price" step in `agent.py`, which could book a wrong
+  price and lost its files between cloud runs. The agent no longer touches the ledger: Alpaca keeps the
+  history, so stops that fill between runs and UI "close all" exits are included automatically. The result
+  is checked against current holdings, and any gap is reported rather than booked as a sale.
+- ⚠️ **Known limits:** crypto only (option/stock fills are counted and reported as left out). Fees in one
+  batch are split across its fills by size: exact in total, approximate per line. A **wallet transfer** of
+  coins is flagged but not yet removed from the lots; that must be built before C's wallet rail is used.
+  Alpaca's history is the source, so keep a copy of each year's report.
 - ✅ **Safety gate** (Decision 2) → [`harvest.py`](../harvest.py): profit-only / cushion / no-force-sell /
   tax-reserve / floor checks + `max_safe_harvest`; plus the **rail-minimum / fee advisory** (warn when an
   amount is below the rail floor or the fee is a large % — the early-stage binding constraint, not the max).
@@ -308,15 +317,15 @@ withdrawn money so it's never re-traded) and the `withdrawals-B.csv` ledger.
 - ✅ **Tax report builder** (Decision 4) → [`report.py`](../report.py): per-disposal Form 8949 rows (Part I
   short / Part II long), FIFO per-account basis, holding-period tag, fed+state est-tax columns, Schedule D
   summary, unknown-basis warning; designed to reconcile against Alpaca's Form 1099-DA.
-- ✅ **`flatten` command** → [`flatten.py`](../flatten.py): deliberate sell-all → cash. Each sell routes
-  through the one disposal logger (`kind='flatten'`) so the tax trail can't be bypassed; a pre-flatten
-  reconcile backfills basis first. The Alpaca-UI "close all positions" is documented as the real
-  bot-independent kill switch, with `flatten.py reconcile` to log those exits into the ledger afterwards.
+- ✅ **`flatten` command** → [`flatten.py`](../flatten.py): deliberate sell-all → cash. It checks
+  that the live connection is a paper account, confirms each fill, and never books a refused or unfilled
+  sale; the ledger is then rebuilt from Alpaca's records (lines tagged `kind='flatten'`). The Alpaca-UI "close all positions" is documented as the real
+  bot-independent kill switch, with `flatten.py reconcile` to refresh the ledger afterwards.
 - Config knobs (all in [`config.py`](../config.py)): `HARVEST_CUSHION_PCT=0.30`, `HARVEST_FLOOR=500`,
   `CASHOUT_TAX_RATE=0.24` (federal), `STATE_TAX_RATE=0.06` (→ 30% combined), `HARVEST_DEFAULT_BANK_FRAC`,
   `HARVEST_WALLET_COINS=BTC,ETH`, `HARVEST_MIN_USEFUL`, `HARVEST_WALLET_FEE_PCT` (wash-sale is off for crypto).
 - ⏳ **Still future (not requested yet):** dashboard surfaces (basis · equity · harvestable · tax owed ·
-  **max-safe-harvest** · default split) and `run.sh` wiring; deposits are recorded by hand (by design).
+  **max-safe-harvest** · default split); deposits are recorded by hand (by design).
 - Rehearsed entirely on **paper B** first (regime trading → profit builds → bot flags a safe harvest →
   practice withdrawal → ledger + tax bucket → year-end report), until C is funded and flipped by hand.
 

@@ -86,12 +86,8 @@ STATE_TAX_RATE = float(os.getenv('STATE_TAX_RATE', '0.06'))
 # so ~everything is short-term; this only applies to a rare long-held lot. 15% = mid LT bracket.
 LT_TAX_RATE = float(os.getenv('LT_TAX_RATE', '0.15'))
 # Combined short-term reserve default = 24% federal + 6% state = 30% (see DESIGN_harvest.md).
-# Harvest tax ledger (ledger.py): each run, mirror the broker book into the lot/disposal tax
-# trail so every buy & sell (incl. a broker stop that fills between runs) is Form 8949-logged.
-# Crypto accounts only — Account A (options) is never touched. Ledger-only: writes CSVs, never
-# changes a trade or moves money. ON by default (the paper-B rehearsal needs it); set
-# HARVEST_LEDGER=0 to disable. Deposits (basis) are recorded by hand (simulated drips).
-HARVEST_LEDGER = os.getenv('HARVEST_LEDGER', '1') != '0'
+# The tax ledger is rebuilt from Alpaca's own fill + fee records on demand (fills.py); it is never
+# part of a trading run. Deposits (basis) are recorded by hand (simulated drips).
 # Safety-gate knobs (harvest.py — Decision 2). Cushion is a PERCENTAGE of basis so it scales
 # as deposits grow; floor is a small absolute seatbelt for the early small-account phase.
 HARVEST_CUSHION_PCT = float(os.getenv('HARVEST_CUSHION_PCT', '0.30'))   # keep equity >= 1.30x basis

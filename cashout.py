@@ -24,9 +24,11 @@ from __future__ import annotations
 import asyncio, argparse
 import config as C
 import capital
-from accounts import ACCOUNTS, ACCOUNT_A, ACCOUNT_B   # noqa: F401 (ACCOUNTS used)
+import ledger as LG
+from accounts import get_account
 from mcp_client import (mcp_session, account as acct_info, option_positions,
-                        crypto_positions, call, to_pair, _rows)
+                        crypto_positions, call, to_pair, assert_paper_account,
+                        submit_close, wait_filled)
 
 
 def _is_crypto(p: dict) -> bool:
@@ -132,39 +134,34 @@ async def preview(acct, amount: float, rate: float | None = None) -> dict:
 
 
 # ── EXECUTE (the only acting step — confirmed, paper-only) ──────────────────────
-def _assert_paper() -> None:
-    """Hard guard: this project is wired paper-only (mcp_test.server_params forces
-    ALPACA_PAPER_TRADE=true against the paper URL). Refuse the instant that isn't true."""
-    url = str(getattr(C, 'ALPACA_PAPER_URL', ''))
-    if 'paper' not in url.lower():
-        raise RuntimeError(f'cash-out refused: not a paper endpoint ({url!r}).')
-
-
 async def execute(acct, amount: float, rate: float | None = None) -> dict:
     """Perform the withdrawal on PAPER: sell what's needed, then record it in the ledger.
-    Caller must have confirmed. Recomputes a fresh plan at the moment of execution."""
-    _assert_paper()
+    Caller must have confirmed. Recomputes a fresh plan at the moment of execution. The
+    withdrawal is recorded only if every sale is confirmed FILLED."""
     rate = C.CASHOUT_TAX_RATE_DEFAULT if rate is None else float(rate)
     p = await preview(acct, amount, rate)
     if p.get('error'):
         return p
     sold_done = []
     async with mcp_session(acct) as s:
+        await assert_paper_account(s)
         if p['sold'] and p['sell_plan']:
+            sym = 'resting orders'
             try:
                 await call(s, 'cancel_all_orders')          # clear resting stops first
-            except Exception:
-                pass
-            for leg in p['sell_plan']:
-                sym = to_pair(leg['symbol']) if leg['is_crypto'] else leg['symbol']
-                pct = min(100.0, max(0.0, leg['pct_of_pos']))
-                try:
-                    await call(s, 'close_position',
-                               {'symbol_or_asset_id': sym, 'percentage': pct})
+                for leg in p['sell_plan']:
+                    sym = to_pair(leg['symbol']) if leg['is_crypto'] else leg['symbol']
+                    pct = min(100.0, max(0.0, leg['pct_of_pos']))
+                    oid = await submit_close(s, sym, pct)
+                    LG.tag_order(acct.name, oid, 'cashout')
+                    await wait_filled(s, oid)
                     sold_done.append(sym)
-                except Exception as e:
-                    p['exec_error'] = f'close {sym} failed: {str(e)[:120]}'
-                    return p
+            except Exception as e:
+                p['exec_error'] = (
+                    f'{sym} failed or not confirmed: {str(e)[:160]}. '
+                    f"Already sold: {', '.join(sold_done) or 'nothing'}. The withdrawal was NOT "
+                    'recorded. Check your positions in Alpaca; the agent puts stops back on its next run.')
+                return p
         a = await acct_info(s)                              # post-sale equity
     equity_after = float(a.get('equity', p['equity']) or p['equity'])
     capital.record_withdrawal(
@@ -230,9 +227,7 @@ def main() -> None:
     ap.add_argument('--rate', type=float, default=None)
     ap.add_argument('--yes', action='store_true', help='required to actually execute')
     args = ap.parse_args()
-    acct = ACCOUNTS.get(args.acct.upper())
-    if not acct:
-        raise SystemExit(f'unknown account {args.acct!r} (use A or B)')
+    acct = get_account(args.acct)
 
     if args.cmd == 'facts':
         _print_facts(asyncio.run(facts(acct)))

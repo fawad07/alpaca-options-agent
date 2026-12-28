@@ -101,15 +101,15 @@ healthcheck(){ # MASTER: every read-only check in one shot — no trades, no ser
 # The dashboard button for the same thing is OFF unless you launch with ENABLE_CASHOUT=1.
 cashout(){ $PY cashout.py "$@"; }
 
-# harvest safety gate (read-only): max-safe-harvest + per-check status for an amount.
+# harvest safety gate (never trades): max-safe-harvest + per-check status for an amount.
 #   ./run.sh harvest b          # snapshot (max safe now)
 #   ./run.sh harvest b 2500     # gate a proposed $2,500 harvest
 harvest(){ $PY harvest.py "$@"; }
 
-# emergency full-exit (flatten) rehearsal. preview/reconcile are read-only; execute needs
-# --yes and acts on PAPER — every sell is logged through the one disposal logger (tax trail).
+# emergency full-exit (flatten) rehearsal. preview/reconcile never trade, but they do refresh the
+# local tax files from Alpaca's records. execute needs --yes and acts on PAPER.
 #   ./run.sh flatten preview b             # read-only: what a full exit realizes + est tax
-#   ./run.sh flatten reconcile b           # after an Alpaca-UI "close all": log the exits
+#   ./run.sh flatten reconcile b           # refresh the tax ledger (e.g. after an Alpaca-UI "close all")
 #   ./run.sh flatten execute b --yes       # ACTS: sell everything on paper + log the tax
 flatten(){ $PY flatten.py "$@"; }
 

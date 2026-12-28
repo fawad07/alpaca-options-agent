@@ -94,24 +94,29 @@ in `cashout_state.json`. That puts B back to sizing off its full equity.
 ## 🌾 Profit harvest + 🧯 emergency flatten (Account B, paper — Account C rehearsal)
 
 Part of the Account C payout plan, rehearsed on paper B (see [`docs/DESIGN_harvest.md`](docs/DESIGN_harvest.md)).
-All ledger-only: they log basis, disposals and estimated tax — they **never move real money**, and
-tax figures are **estimates, not tax advice**.
+Only `flatten execute` trades (on paper); nothing here ever moves real money. Tax figures are
+**estimates, not tax advice**, and cover **crypto only** (options are counted and reported as left out).
 
 ```bash
-./run.sh harvest b              # read-only: MAX SAFE HARVEST now (profit-only/cushion/floor/tax checks)
-./run.sh harvest b 2500         # read-only: would a $2,500 harvest pass every safety check?
+./run.sh harvest b              # never trades: MAX SAFE HARVEST now (profit-only/cushion/floor/tax checks)
+./run.sh harvest b 2500         # never trades: would a $2,500 harvest pass every safety check?
 
-./run.sh flatten preview b      # read-only: what selling EVERYTHING would realize + estimated tax
-./run.sh flatten reconcile b    # after you hit Alpaca's own "Close all positions": log those exits
+./run.sh flatten preview b      # never trades: what selling EVERYTHING would realize + estimated tax
+./run.sh flatten reconcile b    # refresh the tax ledger, e.g. after Alpaca's own "Close all positions"
 ./run.sh flatten execute b --yes  # ACTS on paper: sell all → cash, each sell logged in the tax ledger
 ```
 
-- **Flatten** is the deliberate "sell it all" lever. It is NOT gated (flattening is your choice) — its
-  one discipline is that every sell routes through the single disposal logger (`kind=flatten`), so the
-  year-end **Form 8949 / Schedule D** sheet is complete the instant it finishes: `.venv/bin/python report.py b`.
+- **Flatten** is the deliberate "sell it all" lever. It is NOT gated (flattening is your choice). It
+  confirms every sale with Alpaca; a sale that was refused or hasn't filled is shown with ✖ and is **not**
+  recorded as sold.
+- **The tax ledger is rebuilt from Alpaca's own records** each time you run `harvest`, `flatten` or
+  `report.py`: real prices, dates and fees. It doesn't matter how a sale happened.
 - The **real bot-independent kill switch** is Alpaca's own UI → *Close all positions* (works even if the
-  bot is down). It files no tax math, so run `./run.sh flatten reconcile b` afterwards to log those exits.
-- `preview`/`reconcile`/`harvest` change nothing; only `flatten execute … --yes` acts (on paper).
+  bot is down). Afterwards run `./run.sh flatten reconcile b` to bring the tax ledger up to date.
+- `harvest`, `preview` and `reconcile` never trade, but they do rewrite the local tax files
+  (`lots-B.csv`, `disposals-B.csv`). Don't edit those two by hand. They're git-ignored because this repo is
+  public, so **back up** your `form8949-*.csv` and `deposits-*.csv` yourself.
+- Tests (no network, no trades): `.venv/bin/python -m unittest discover -s tests`
 
 ---
 
