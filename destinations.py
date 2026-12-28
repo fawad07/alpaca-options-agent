@@ -9,7 +9,7 @@ executes each leg by hand in Alpaca's own UI (on paper B the whole thing is ledg
 Honesty / safety rails baked in:
   • Destinations are referenced by NICKNAME only. The bot stores a label + type (+ coin for a
     wallet) — NEVER a bank number or wallet address. Real addresses live in Alpaca's whitelist.
-  • A wallet destination may only be BTC/ETH/PAXG (HARVEST_WALLET_COINS). SOL/LTC CANNOT be
+  • A wallet destination may only be BTC/ETH/PAXG/LINK (HARVEST_WALLET_COINS). SOL/LTC CANNOT be
     registered as a wallet destination (they're not ERC-20) — so the "route to the bank rail"
     rule is enforced structurally, at registration.
   • Per-leg TAX treatment is recorded: a bank leg is funded from settled cash (no NEW taxable
@@ -66,7 +66,7 @@ def get_destination(name: str, nickname: str) -> dict | None:
 def register(name: str, nickname: str, kind: str, coin: str | None = None,
              note: str = '') -> dict:
     """Register a destination by NICKNAME only. kind='bank' or 'wallet'. A wallet needs a coin,
-    which MUST be in HARVEST_WALLET_COINS (BTC/ETH/PAXG) — SOL/LTC are refused (not withdrawable to a
+    which MUST be in HARVEST_WALLET_COINS (BTC/ETH/PAXG/LINK) — SOL/LTC are refused (not withdrawable to a
     wallet). No address is stored; the real address lives in Alpaca's whitelist."""
     nickname = str(nickname).strip()
     if not nickname:
