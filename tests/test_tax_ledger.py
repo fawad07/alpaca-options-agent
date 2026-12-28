@@ -317,13 +317,15 @@ class Safety(Base):
             with self.assertRaises(RuntimeError):
                 accounts.require_keys(same)
 
-    def test_b_trades_paxg_not_sol(self):
-        self.assertEqual(accounts.ACCOUNT_B.crypto_universe, ('BTC/USD', 'ETH/USD', 'PAXG/USD', 'LTC/USD'))
+    def test_b_trades_only_wallet_withdrawable_coins(self):
+        self.assertEqual(accounts.ACCOUNT_B.crypto_universe, ('BTC/USD', 'ETH/USD', 'PAXG/USD', 'LINK/USD'))
+        self.assertEqual({c.split('/')[0] for c in config.CRYPTO_UNIVERSE}, set(config.HARVEST_WALLET_COINS))
         self.assertEqual(config.CRYPTO_UNIVERSE, list(accounts.ACCOUNT_B.crypto_universe))
 
-    def test_paxg_can_go_to_a_wallet_and_sol_cannot(self):
+    def test_paxg_and_link_can_go_to_a_wallet_but_sol_and_ltc_cannot(self):
         with mock.patch('destinations._DIR', self.tmp.name):
-            self.assertEqual(destinations.register('B', 'gold', 'wallet', 'PAXG')['coin'], 'PAXG')
+            for coin in ('PAXG', 'LINK'):
+                self.assertEqual(destinations.register('B', coin, 'wallet', coin)['coin'], coin)
             for coin in ('SOL', 'LTC'):
                 with self.assertRaises(ValueError):
                     destinations.register('B', coin, 'wallet', coin)

@@ -1,7 +1,7 @@
 # Account B → crypto-only (2026-11-27)
 
 **What changed:** Account B was repurposed from **options + crypto** to **crypto-only**, keeping
-its **6 slots** and the 4 coins (BTC/ETH/SOL/LTC at the time; PAXG replaced SOL on 2026-12-28). It is now the **live-running paper mirror of
+its **6 slots** and the 4 coins (BTC/ETH/SOL/LTC at the time; PAXG replaced SOL and LINK replaced LTC on 2026-12-28). It is now the **live-running paper mirror of
 Account C** (the future live crypto account): same crypto-only strategy, same 6 slots, so by the
 time C is funded with real money there's a real track record of exactly what that strategy does.
 
