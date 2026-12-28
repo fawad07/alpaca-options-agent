@@ -11,7 +11,7 @@ import datetime as dt
 import config as C
 from instruments.base import InstrumentHandler
 from mcp_client import (option_positions, find_atm_contract, option_premium,
-                        buy_option, close_option)
+                        buy_option, close_option, BrokerError)
 
 
 def _dte(expiration_date: str) -> int:
@@ -46,6 +46,16 @@ class OptionsHandler(InstrumentHandler):
     async def get_positions(self, s) -> list:
         return await option_positions(s)
 
+    async def _close(self, s, sym, rm) -> int:
+        """Close one position; 1 if Alpaca accepted it, 0 (reported) if it was refused."""
+        try:
+            await close_option(s, sym)
+        except BrokerError as e:
+            print(f"  {sym}: ⚠️ close refused — {str(e)[:160]}")
+            return 0
+        rm.open_positions -= 1
+        return 1
+
     async def manage_exits(self, s, positions, rm) -> int:
         exits_n = 0
         for p in positions:
@@ -57,7 +67,7 @@ class OptionsHandler(InstrumentHandler):
             dte = _dte_from_symbol(sym)
             if dte is not None and dte <= C.CLOSE_BEFORE_EXPIRY_DAYS:
                 print(f"  EXIT {sym}: {dte}d to expiry — force-close (avoid auto-exercise)")
-                await close_option(s, sym); rm.open_positions -= 1; exits_n += 1
+                exits_n += await self._close(s, sym, rm)
                 continue
             try:
                 plpc = float(p.get('unrealized_plpc', 0))
@@ -65,10 +75,10 @@ class OptionsHandler(InstrumentHandler):
                 plpc = 0.0
             if plpc >= C.TAKE_PROFIT_PCT:
                 print(f"  EXIT {sym}: {plpc:+.0%} — take-profit, closing")
-                await close_option(s, sym); rm.open_positions -= 1; exits_n += 1
+                exits_n += await self._close(s, sym, rm)
             elif plpc <= -C.STOP_LOSS_PCT:
                 print(f"  EXIT {sym}: {plpc:+.0%} — stop-loss, closing")
-                await close_option(s, sym); rm.open_positions -= 1; exits_n += 1
+                exits_n += await self._close(s, sym, rm)
         return exits_n
 
     async def scan_and_enter(self, s, symbol, sig, price, rm):
@@ -90,7 +100,11 @@ class OptionsHandler(InstrumentHandler):
             print(f"  {symbol}: 1 lot (${prem*100:,.0f}) exceeds risk cap"); return None
         print(f"  {symbol}: {sig['direction'].upper()} — BUY {qty}x {c['symbol']} @ ~${prem:.2f}"
               f"  ({sig['reason']})")
-        res = await buy_option(s, c['symbol'], qty)
+        try:
+            res = await buy_option(s, c['symbol'], qty)
+        except BrokerError as e:
+            print(f"  {symbol}: ⚠️ buy not confirmed — {str(e)[:160]}")
+            return None
         from agent import log            # lazy import avoids a circular import at load
         log({'symbol': symbol, 'contract': c['symbol'], 'qty': qty, 'premium': prem,
              'signal': sig, 'order_result': str(res)[:400], 'mode': 'LIVE_PAPER'})

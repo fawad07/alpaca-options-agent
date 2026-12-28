@@ -76,6 +76,31 @@ ENABLE_CASHOUT = os.getenv('ENABLE_CASHOUT', '') == '1'
 # set it to match your own bracket + state. It is NOT tax advice.
 CASHOUT_TAX_RATE_DEFAULT = float(os.getenv('CASHOUT_TAX_RATE', '0.24'))
 
+# State income-tax component for the harvest tax ESTIMATE (ledger.py). Default 6% is the
+# GENERIC placeholder — the average top-marginal ordinary rate across the 42 US jurisdictions
+# that tax ordinary income (range 2.50%–13.30%), chosen so the owner's actual state is never
+# needed/stored. It errs on the over-reserve (safe) side for most filers. Replace with your own
+# state's rate for precision. See docs/DESIGN_harvest.md Decision 4. NOT tax advice.
+STATE_TAX_RATE = float(os.getenv('STATE_TAX_RATE', '0.06'))
+# Long-term federal rate assumption (held > 1 year → 0/15/20%). The strategy holds days–weeks,
+# so ~everything is short-term; this only applies to a rare long-held lot. 15% = mid LT bracket.
+LT_TAX_RATE = float(os.getenv('LT_TAX_RATE', '0.15'))
+# Combined short-term reserve default = 24% federal + 6% state = 30% (see DESIGN_harvest.md).
+# The tax ledger is rebuilt from Alpaca's own fill + fee records on demand (fills.py); it is never
+# part of a trading run. Deposits (basis) are recorded by hand (simulated drips).
+# Safety-gate knobs (harvest.py — Decision 2). Cushion is a PERCENTAGE of basis so it scales
+# as deposits grow; floor is a small absolute seatbelt for the early small-account phase.
+HARVEST_CUSHION_PCT = float(os.getenv('HARVEST_CUSHION_PCT', '0.30'))   # keep equity >= 1.30x basis
+HARVEST_FLOOR = float(os.getenv('HARVEST_FLOOR', '500'))                # keep equity >= this
+HARVEST_MIN_USEFUL = float(os.getenv('HARVEST_MIN_USEFUL', '50'))       # advisory rail minimum
+HARVEST_WALLET_FEE_PCT = float(os.getenv('HARVEST_WALLET_FEE_PCT', '0.005'))  # ~0.5% crypto-wallet fee
+# Destination ledger (destinations.py — Decision 3). Only these coins are withdrawable to a
+# wallet (Alpaca: BTC/ETH/ERC-20) — SOL/LTC can't be a wallet destination (→ bank rail). The
+# default split divides an approved harvest bank/wallet when a wallet destination exists.
+HARVEST_WALLET_COINS = tuple(c.strip().upper() for c in
+                             os.getenv('HARVEST_WALLET_COINS', 'BTC,ETH').split(',') if c.strip())
+HARVEST_DEFAULT_BANK_FRAC = float(os.getenv('HARVEST_DEFAULT_BANK_FRAC', '0.5'))  # default bank share
+
 # ── REGIME SWITCHER (opt-in observation layer — see docs/DESIGN_regime.md) ─────
 # A decision layer that reads the market regime each run and picks the strategy that
 # fits it (momentum / mean-reversion / breakout / grid / defensive). OFF by default:
