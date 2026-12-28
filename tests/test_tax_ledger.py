@@ -9,7 +9,7 @@ from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
-import accounts, capital, cashout, fills, flatten, harvest, ledger as LG, mcp_client as M, report
+import accounts, capital, cashout, config, destinations, fills, flatten, harvest, ledger as LG, mcp_client as M, report
 from instruments.crypto import CryptoSpotHandler
 
 ACCT = accounts.Account(name='B', api_key='k', secret_key='s', asset_classes=('crypto',))
@@ -316,6 +316,17 @@ class Safety(Base):
         with mock.patch('accounts.ACCOUNT_A', accounts.Account(name='A', api_key='x', secret_key='y')):
             with self.assertRaises(RuntimeError):
                 accounts.require_keys(same)
+
+    def test_b_trades_paxg_not_sol(self):
+        self.assertEqual(accounts.ACCOUNT_B.crypto_universe, ('BTC/USD', 'ETH/USD', 'PAXG/USD', 'LTC/USD'))
+        self.assertEqual(config.CRYPTO_UNIVERSE, list(accounts.ACCOUNT_B.crypto_universe))
+
+    def test_paxg_can_go_to_a_wallet_and_sol_cannot(self):
+        with mock.patch('destinations._DIR', self.tmp.name):
+            self.assertEqual(destinations.register('B', 'gold', 'wallet', 'PAXG')['coin'], 'PAXG')
+            for coin in ('SOL', 'LTC'):
+                with self.assertRaises(ValueError):
+                    destinations.register('B', coin, 'wallet', coin)
 
     def test_tax_files_are_git_ignored(self):
         names = [f'{n}-C.csv' for n in ('deposits', 'lots', 'disposals', 'harvests', 'order-kinds')]
