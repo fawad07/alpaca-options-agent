@@ -44,7 +44,7 @@ CLOSE_BEFORE_EXPIRY_DAYS = 2     # force-close any option with <= this many days
                                  # (which turns an ITM option into 100 shares of stock)
 
 # ── CRYPTO (v2 — spot, long-only) ─────────────────────────────
-# Numbers from the WS1 backtest robust range (stop 12–20% / TP 25–40%); mid-plateau.
+# 15% stop / 30% target is a risk choice, NOT a proven setting: no robust range was found (research/BACKTEST_crypto.md).
 # Broker holds the stop (Alpaca crypto supports a standalone stop order, not a bracket).
 CRYPTO_UNIVERSE          = ['BTC/USD', 'ETH/USD', 'PAXG/USD', 'LINK/USD']   # keep equal to account B's list
 CRYPTO_STOP_PCT          = 0.15    # broker stop distance below entry
