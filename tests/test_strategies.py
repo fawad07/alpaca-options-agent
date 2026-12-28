@@ -113,7 +113,7 @@ class Rules(unittest.TestCase):
     def test_accounts(self):
         self.assertEqual(accounts.ACCOUNT_B.strategies, ST.LABELS)
         self.assertEqual(accounts.Account(name='C', api_key='', secret_key='').strategies, ('MOMENTUM',))
-        self.assertFalse(accounts.ACCOUNT_A.daily_loss_stop)      # A is unchanged
+        self.assertEqual(accounts.ACCOUNT_A.asset_classes, ('option',))
 
 
 class Agent(Base):
@@ -217,8 +217,35 @@ class Agent(Base):
 
     def test_daily_loss_stop_blocks_new_buys(self):
         want = {'ETH/USD': ('UNCLEAR',)}
-        self.assertEqual(self.go(Broker(equity=94000, last_equity=100000), want, a=acct(daily_loss_stop=True))['new_trades'], 0)
-        self.assertEqual(self.go(Broker(equity=96000, last_equity=100000), want, a=acct(daily_loss_stop=True))['new_trades'], 1)
+        self.assertEqual(self.go(Broker(equity=94000, last_equity=100000), want)['new_trades'], 0)
+        self.assertEqual(self.go(Broker(equity=96000, last_equity=100000), want)['new_trades'], 1)
+
+    def options_run(self, equity, last_equity):
+        """One live run of Account A's real settings with one buy candidate. Returns (result, buys, exit checks)."""
+        buys, exits = [], []
+
+        class Options:
+            async def get_positions(self, s): return []
+            async def manage_exits(self, s, positions, rm): exits.append(1); return 0
+            async def scan_and_enter(self, s, sym, sig, price, rm): buys.append(sym); return f'1x {sym}'
+        h = Options()
+        with mock.patch('agent._handlers', return_value=[(h, ('SPY',), 'option')]), mock.patch('agent.market_open', return_value=True), \
+                mock.patch('agent._ranked_signals', return_value=([(.9, h, 'option', 'SPY', {'direction': 'bull'}, 500.0)], [])):
+            r = self.go(Broker(equity=equity, last_equity=last_equity), a=accounts.ACCOUNT_A)
+        return r, buys, exits
+
+    def test_daily_loss_stop_works_on_account_a(self):
+        for equity, bought in ((94000, []), (95000, []), (96000, ['SPY']), (101000, ['SPY'])):
+            with self.subTest(equity=equity):
+                r, buys, exits = self.options_run(equity, 100000)
+                self.assertEqual((buys, exits), (bought, [1]))          # exits are checked either way
+        self.assertNotIn('daily loss', self.out)
+        self.options_run(94000, 100000); self.assertIn('daily loss limit hit (-6.0%)', self.out)
+
+    def test_missing_last_close_is_reported_and_does_not_block(self):
+        for missing in (0, ''):
+            _, buys, _ = self.options_run(94000, missing)
+            self.assertEqual(buys, ['SPY']); self.assertIn('daily loss stop not checked', self.out)
 
     def test_label_lookup_failure_keeps_the_stop_in_place(self):
         b = Broker(positions=[held('ETHUSD', .11)]); real = b.call_tool

@@ -183,11 +183,11 @@ async def run_live(account=None) -> dict:
         # starting open positions across all asset classes → one global count
         pos_by_h = [await h.get_positions(s) for h, _, _ in handlers]
         open0 = sum(len(p) for p in pos_by_h)
-        # Daily loss stop: compare with Alpaca's equity at the last market close. Without the account's
-        # daily_loss_stop, the start-of-day figure is today's own equity, so the stop never triggers.
-        day_start = working
-        if acct_cfg.daily_loss_stop and float(info.get('last_equity') or 0) > 0:
-            day_start = capital.working_equity(acct_cfg.name, float(info['last_equity']))
+        # Daily loss stop: compare with Alpaca's equity at the last market close.
+        last_close = float(info.get('last_equity') or 0)
+        if last_close <= 0:
+            print("  ⚠️ daily loss stop not checked — Alpaca gave no equity for the last close")
+        day_start = capital.working_equity(acct_cfg.name, last_close) if last_close > 0 else working
         rm = RiskManager(equity=working, day_start_equity=day_start, open_positions=open0,
                          max_concurrent=acct_cfg.max_concurrent)
         print(f"  Equity ${equity:,.0f} | open {open0}/{acct_cfg.max_concurrent} | "
