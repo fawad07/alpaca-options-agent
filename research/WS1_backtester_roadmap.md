@@ -4,6 +4,10 @@
 **Goal:** find **robust ranges** (not overfit spikes) for crypto **stop % / take-profit % /
 position-size %**, validated **out-of-sample (walk-forward)** on BTC/ETH/SOL/LTC.
 
+> **Outcome (2026-12-28): goal not met.** No robust range was found, and the strategy did not beat
+> buy-and-hold on unseen data for any of the four coins. The live 15% stop / 30% target is a risk choice
+> used on paper, not a validated setting. See `BACKTEST_crypto.md`. The plan below is kept as written.
+
 ## Important modeling note
 Crypto is **long-only spot** (no shorting). So unlike the options agent (which buys puts on
 bear signals), the crypto strategy only **goes long on a bull signal**; a bear signal = stay
