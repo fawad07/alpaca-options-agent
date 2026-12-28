@@ -31,10 +31,13 @@ The checks are in `live_gate.py` and the tests are in `tests/test_account_c.py`.
 
 ## Before real money, in this order
 1. Let B run long enough to include a losing stretch, then read `./run.sh strategies b`.
-2. **Rehearse C on paper.** Make a new Alpaca *paper* account and put its keys in `.env` as
-   `ALPACA_LIVE_API_KEY` and `ALPACA_LIVE_SECRET_KEY`. Leave `ENABLE_LIVE_C` unset. Then run:
+2. **Turn B into C, still on paper.** No new paper account is needed. Pause B's cloud workflow and hourly
+   scheduler, then rename B's two keys in `.env` from `ALPACA_B_...` to `ALPACA_LIVE_...`. Leave `ENABLE_LIVE_C`
+   unset. C then runs B's paper account, reads the labels on the coins B already holds, and the dollar limits
+   apply to new buys. Run it with:
    `DEPLOY_ACCOUNT=C AGENT_MODE=LIVE_PAPER .venv/bin/python cron_once.py`
 3. Test the emergency stop during that rehearsal.
-4. Fund the real account with a small amount.
+4. Fund your real Alpaca account with a small amount. A paper account can't hold real money, so this step switches
+   C from B's paper keys to your real account's keys.
 5. In a private copy of the repo, set the two secrets with the real keys, then the variable `ENABLE_LIVE_C=1`.
 6. Start the `risk-gate-agent-C-REAL-MONEY` workflow, type `LIVE-C`, and check every fill on the Alpaca site.
