@@ -217,7 +217,7 @@ async def buy_crypto(session, symbol: str, qty: float) -> dict:
         'type': 'market', 'time_in_force': 'gtc'})
 
 
-async def crypto_stop(session, symbol: str, qty: float, stop_price: float,
+async def crypto_stop(session, symbol: str, qty: str, stop_price: float,
                       limit_price: float) -> dict:
     """Broker-held stop-loss. Alpaca crypto rejects plain 'stop' — it accepts 'stop_limit',
     so we place a stop_limit whose limit sits just below the stop (fills on the way down)."""
