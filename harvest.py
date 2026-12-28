@@ -123,12 +123,14 @@ def evaluate(amount: float, *, equity: float, basis: float, free_cash: float,
 
 # ── live wrappers (gather the numbers, then evaluate) ───────────────────────────
 async def _inputs(acct, year=None) -> dict:
-    import cashout
+    import cashout, fills
     f = await cashout.facts(acct)
+    synced = await fills.sync(acct)          # tax owed must come from Alpaca's current records
     ts = LG.tax_summary(acct.name, year)
     return {'equity': f['equity'], 'basis': LG.basis(acct.name),
             'free_cash': f['free_cash'], 'positions': f['positions'],
-            'tax_owed': ts['est_tax_owed'], 'tax_summary': ts, 'facts': f}
+            'tax_owed': ts['est_tax_owed'], 'tax_summary': ts, 'facts': f,
+            'ledger_notes': fills.notes(synced)}
 
 
 async def gate(acct, amount: float, year=None) -> dict:
@@ -138,6 +140,7 @@ async def gate(acct, amount: float, year=None) -> dict:
                    free_cash=inp['free_cash'], positions=inp['positions'],
                    tax_owed=inp['tax_owed'])
     out['tax_summary'] = inp['tax_summary']
+    out['notes'] += [f'⚠️ tax ledger: {n}' for n in inp['ledger_notes']]
     return out
 
 
@@ -169,12 +172,11 @@ def render(result: dict) -> str:
 # ── tiny CLI: python harvest.py <A|B> [amount] ──────────────────────────────────
 def main() -> None:
     import sys
-    from accounts import ACCOUNTS, current_account
-    name = sys.argv[1] if len(sys.argv) > 1 else 'B'
+    from accounts import get_account
+    acct = get_account(sys.argv[1] if len(sys.argv) > 1 else 'B')
     amount = float(sys.argv[2]) if len(sys.argv) > 2 else 0.0
-    acct = ACCOUNTS.get(name, current_account())
     res = asyncio.run(gate(acct, amount))
-    print(f"\n=== Harvest safety gate · account {name} ===")
+    print(f"\n=== Harvest safety gate · account {acct.name} ===")
     print(render(res))
 
 

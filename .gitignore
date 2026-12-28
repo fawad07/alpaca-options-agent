@@ -24,3 +24,12 @@ results.txt
 
 research/paper.html
 research/ml/datasets/
+
+# Tax + payout records — personal, and this repo is PUBLIC. Never commit.
+deposits-*
+lots-*
+disposals-*
+harvests-*
+destinations-*
+order-kinds-*
+form8949-*

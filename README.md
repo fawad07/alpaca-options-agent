@@ -160,11 +160,12 @@ backtested strategy to actually trade: [`docs/DESIGN_regime.md`](docs/DESIGN_reg
 > **Profit harvesting / withdrawals (Account C plan):** the honest profit-payout design — how a
 > future real-money Account C pays its owner back, rehearsed on paper B first — is fully specced in
 > [`docs/DESIGN_harvest.md`](docs/DESIGN_harvest.md) and **built on paper B** (branch
-> `feat/harvest-rehearsal`): a deposits→basis + FIFO disposal ledger ([`ledger.py`](ledger.py)), a
+> `feat/harvest-rehearsal`): a deposits→basis + FIFO tax ledger ([`ledger.py`](ledger.py)) rebuilt
+> from Alpaca's own fill + fee records ([`fills.py`](fills.py)), a
 > profit-harvest safety gate ([`harvest.py`](harvest.py)), a dual bank/wallet destination ledger
 > ([`destinations.py`](destinations.py)), a Form 8949 / Schedule D year-end builder
 > ([`report.py`](report.py)), and an emergency full-exit ([`flatten.py`](flatten.py)) whose every sell
-> is logged for tax. All ledger-only — the actual money transfer stays simulated until C is flipped by hand.
+> is confirmed filled and logged for tax (crypto only). All ledger-only — the actual money transfer stays simulated until C is flipped by hand.
 
 ## 🎯 The honest thesis
 Out-of-sample, the EMA/RSI signal beat buy-and-hold on **0 of 7** stocks and **0 of 4** coins.

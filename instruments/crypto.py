@@ -13,7 +13,8 @@ import asyncio, math
 import config as C
 from instruments.base import InstrumentHandler
 from mcp_client import (crypto_positions, buy_crypto, crypto_stop,
-                        open_crypto_orders, cancel_order, close_option, _norm, to_pair)
+                        open_crypto_orders, cancel_order, close_option, _norm, to_pair,
+                        BrokerError)
 
 
 def _floor6(x: float) -> float:
@@ -72,9 +73,13 @@ class CryptoSpotHandler(InstrumentHandler):
             if hit_tp or hit_stop:
                 why = 'take-profit' if hit_tp else 'stop (backup)'
                 print(f"  EXIT {sym}: {plpc:+.0%} — {why}, cancelling resting stop + closing")
-                for o in await open_crypto_orders(s, sym):
-                    await cancel_order(s, o.get('id'))
-                await close_option(s, sym)          # close_position handles crypto too
+                try:
+                    for o in await open_crypto_orders(s, sym):
+                        await cancel_order(s, o.get('id'))
+                    await close_option(s, sym)      # close_position handles crypto too
+                except BrokerError as e:            # still held → re-protected just below
+                    print(f"  {sym}: ⚠️ close refused — {str(e)[:160]}")
+                    continue
                 rm.open_positions -= 1
                 exits_n += 1
 
@@ -83,15 +88,18 @@ class CryptoSpotHandler(InstrumentHandler):
             sym = p.get('symbol')
             avail = float(p.get('qty_available') or 0)
             entry = float(p.get('avg_entry_price') or 0)
-            if avail <= 0 or entry <= 0:
+            if _floor6(avail) <= 0 or entry <= 0:   # dust rounds to 0 — no order possible
                 continue
-            has_stop = any(str(o.get('type')) == 'stop_limit' and str(o.get('side')) == 'sell'
-                           for o in await open_crypto_orders(s, sym))
-            if not has_stop:
-                sp = round(entry * (1 - C.CRYPTO_STOP_PCT), 2)
-                slp = round(sp * (1 - C.CRYPTO_STOP_LIMIT_BUFFER), 2)
-                print(f"  PROTECT {sym}: no stop found — placing stop_limit ${sp}→${slp}")
-                await crypto_stop(s, to_pair(sym), _floor6(avail), sp, slp)
+            try:
+                has_stop = any(str(o.get('type')) == 'stop_limit' and str(o.get('side')) == 'sell'
+                               for o in await open_crypto_orders(s, sym))
+                if not has_stop:
+                    sp = round(entry * (1 - C.CRYPTO_STOP_PCT), 2)
+                    slp = round(sp * (1 - C.CRYPTO_STOP_LIMIT_BUFFER), 2)
+                    print(f"  PROTECT {sym}: no stop found — placing stop_limit ${sp}→${slp}")
+                    await crypto_stop(s, to_pair(sym), _floor6(avail), sp, slp)
+            except BrokerError as e:                # don't let one coin block the others
+                print(f"  {sym}: ⚠️ NO STOP IN PLACE (retry next run) — {str(e)[:160]}")
         return exits_n
 
     async def scan_and_enter(self, s, symbol, sig, price, rm):
@@ -102,7 +110,14 @@ class CryptoSpotHandler(InstrumentHandler):
         print(f"  {symbol}: BULL — BUY {plan['qty']:.4f} (~${plan['notional']:,.0f}) @ ~${price:,.2f}"
               f"  stop_limit ${plan['stop_price']:,.2f}→${plan['stop_limit_price']:,.2f}"
               f"  · TP ${plan['tp_price']:,.2f} (agent-managed)")
-        await buy_crypto(s, symbol, plan['qty'])
+        accepted = True
+        try:
+            await buy_crypto(s, symbol, plan['qty'])
+        except BrokerError as e:
+            print(f"  {symbol}: ⚠️ buy not confirmed — {str(e)[:160]}")
+            if not e.maybe_sent:
+                return None                         # definitely refused: nothing was bought
+            accepted = False                        # unsure (timeout): look for the coins below
         # wait for the buy to fill AND its qty to become available, then stop that qty
         fqty = 0.0
         for _ in range(8):
@@ -114,9 +129,14 @@ class CryptoSpotHandler(InstrumentHandler):
                 if fqty > 0:
                     break
         if fqty > 0:
-            await crypto_stop(s, symbol, _floor6(fqty),
-                              plan['stop_price'], plan['stop_limit_price'])
+            try:
+                await crypto_stop(s, symbol, _floor6(fqty),
+                                  plan['stop_price'], plan['stop_limit_price'])
+            except BrokerError as e:
+                print(f"  {symbol}: ⚠️ NO STOP IN PLACE (retry next run) — {str(e)[:160]}")
         else:
             print(f"  {symbol}: ⚠️ qty not available yet — stop placed next run (ensure-protection)")
+        if not accepted and fqty <= 0:
+            return None                             # never showed up — don't claim a buy
         rm.open_positions += 1
         return f"{plan['qty']:.4f} {symbol}"

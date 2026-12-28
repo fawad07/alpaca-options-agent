@@ -296,10 +296,11 @@ def render_plan(p: dict) -> str:
 #   python destinations.py plan B 400              (default split; read-only preview)
 def main() -> None:
     import sys, asyncio
-    from accounts import ACCOUNTS, current_account
+    from accounts import get_account
     args = sys.argv[1:]
     cmd = args[0] if args else 'list'
-    name = args[1] if len(args) > 1 else 'B'
+    acct = get_account(args[1] if len(args) > 1 else 'B')
+    name = acct.name
     if cmd == 'add':
         nick, kind = args[2], args[3]
         coin = args[4] if len(args) > 4 else None
@@ -308,7 +309,6 @@ def main() -> None:
         print('removed' if remove_destination(name, args[2]) else 'not found')
     elif cmd == 'plan':
         total = float(args[2])
-        acct = ACCOUNTS.get(name, current_account())
         res = asyncio.run(plan_live(acct, total))
         print(f"\n=== Harvest destination plan · account {name} ===")
         print(render_plan(res))
