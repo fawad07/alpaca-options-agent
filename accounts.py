@@ -55,7 +55,7 @@ ACCOUNT_B = Account(
     asset_classes=('crypto',),
     max_concurrent=6,
     option_universe=(),
-    crypto_universe=('BTC/USD', 'ETH/USD', 'SOL/USD', 'LTC/USD'),
+    crypto_universe=('BTC/USD', 'ETH/USD', 'PAXG/USD', 'LTC/USD'),   # PAXG (gold) replaced SOL 2026-12-28
     ordering='confidence',
 )
 

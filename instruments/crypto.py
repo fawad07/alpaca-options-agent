@@ -9,7 +9,8 @@ market-close when the target is hit). Verified live on account B (2026-09-12).
 `plan_entry` is pure/session-free (used by the DRY preview + LIVE entry).
 """
 from __future__ import annotations
-import asyncio, math
+import asyncio
+from decimal import Decimal, ROUND_DOWN
 import config as C
 from instruments.base import InstrumentHandler
 from mcp_client import (crypto_positions, buy_crypto, crypto_stop,
@@ -17,10 +18,19 @@ from mcp_client import (crypto_positions, buy_crypto, crypto_stop,
                         BrokerError)
 
 
-def _floor6(x: float) -> float:
-    """Truncate to 6 decimals — NEVER round up past the available balance (a stop
-    order for more than you hold is rejected as 'insufficient balance')."""
-    return math.floor(float(x) * 1e6) / 1e6
+def _sell_qty(available) -> str:
+    """The full available balance at Alpaca's 9-decimal precision. NEVER rounds up (a stop for
+    more than you hold is rejected), and never cuts deeper than 9 decimals: the old 6-decimal cut
+    left a speck of the coin behind after every stop. Exact decimals, so pass the broker's text."""
+    return format(Decimal(str(available)).quantize(Decimal('1e-9'), rounding=ROUND_DOWN), 'f')
+
+
+def _is_leftover(p: dict) -> bool:
+    """A speck left after a sale: worth less than CRYPTO_LEFTOVER_USD both now AND at the price
+    paid. A crashed position isn't one, and if no value is known it counts as a real holding."""
+    qty = abs(float(p.get('qty') or 0))
+    value = max(abs(float(p.get('market_value') or 0)), qty * float(p.get('avg_entry_price') or 0))
+    return 0 < value < C.CRYPTO_LEFTOVER_USD
 
 
 class CryptoSpotHandler(InstrumentHandler):
@@ -54,7 +64,8 @@ class CryptoSpotHandler(InstrumentHandler):
 
     # ── live ──────────────────────────────────────────────────
     async def get_positions(self, s) -> list:
-        return await crypto_positions(s)
+        """Real holdings only. A leftover speck must not take a slot or block buying that coin."""
+        return [p for p in await crypto_positions(s) if not _is_leftover(p)]
 
     async def manage_exits(self, s, positions, rm) -> int:
         """Broker stop_limit covers the downside. Here we (1) handle the AGENT-managed
@@ -88,7 +99,7 @@ class CryptoSpotHandler(InstrumentHandler):
             sym = p.get('symbol')
             avail = float(p.get('qty_available') or 0)
             entry = float(p.get('avg_entry_price') or 0)
-            if _floor6(avail) <= 0 or entry <= 0:   # dust rounds to 0 — no order possible
+            if avail <= 0 or entry <= 0:
                 continue
             try:
                 has_stop = any(str(o.get('type')) == 'stop_limit' and str(o.get('side')) == 'sell'
@@ -97,7 +108,7 @@ class CryptoSpotHandler(InstrumentHandler):
                     sp = round(entry * (1 - C.CRYPTO_STOP_PCT), 2)
                     slp = round(sp * (1 - C.CRYPTO_STOP_LIMIT_BUFFER), 2)
                     print(f"  PROTECT {sym}: no stop found — placing stop_limit ${sp}→${slp}")
-                    await crypto_stop(s, to_pair(sym), _floor6(avail), sp, slp)
+                    await crypto_stop(s, to_pair(sym), _sell_qty(p['qty_available']), sp, slp)
             except BrokerError as e:                # don't let one coin block the others
                 print(f"  {sym}: ⚠️ NO STOP IN PLACE (retry next run) — {str(e)[:160]}")
         return exits_n
@@ -119,10 +130,10 @@ class CryptoSpotHandler(InstrumentHandler):
                 return None                         # definitely refused: nothing was bought
             accepted = False                        # unsure (timeout): look for the coins below
         # wait for the buy to fill AND its qty to become available, then stop that qty
-        fqty = 0.0
+        fqty, held = 0.0, None
         for _ in range(8):
             await asyncio.sleep(1.5)
-            held = next((p for p in await crypto_positions(s)
+            held = next((p for p in await self.get_positions(s)
                          if _norm(p.get('symbol')) == _norm(symbol)), None)
             if held:
                 fqty = float(held.get('qty_available') or 0)
@@ -130,7 +141,7 @@ class CryptoSpotHandler(InstrumentHandler):
                     break
         if fqty > 0:
             try:
-                await crypto_stop(s, symbol, _floor6(fqty),
+                await crypto_stop(s, symbol, _sell_qty(held['qty_available']),
                                   plan['stop_price'], plan['stop_limit_price'])
             except BrokerError as e:
                 print(f"  {symbol}: ⚠️ NO STOP IN PLACE (retry next run) — {str(e)[:160]}")
