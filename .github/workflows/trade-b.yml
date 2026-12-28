@@ -40,6 +40,7 @@ jobs:
           git config user.name  "risk-gate-bot"
           git config user.email "actions@github.com"
           git add activity-B.csv ACTIVITY-B.md 2>/dev/null || true
+          git add regime-state-B.json 2>/dev/null || true     # last market types, so a change is announced once
           git diff --cached --quiet && { echo "no journal change"; exit 0; }
           git commit -m "journal B: run at $(TZ=America/New_York date '+%Y-%m-%d %H:%M ET')"
           for i in 1 2 3; do

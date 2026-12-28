@@ -102,15 +102,9 @@ HARVEST_WALLET_COINS = tuple(c.strip().upper() for c in
                              os.getenv('HARVEST_WALLET_COINS', 'BTC,ETH,PAXG,LINK').split(',') if c.strip())
 HARVEST_DEFAULT_BANK_FRAC = float(os.getenv('HARVEST_DEFAULT_BANK_FRAC', '0.5'))  # default bank share
 
-# ── REGIME SWITCHER (opt-in observation layer — see docs/DESIGN_regime.md) ─────
-# A decision layer that reads the market regime each run and picks the strategy that
-# fits it (momentum / mean-reversion / breakout / grid / defensive). OFF by default:
-# with REGIME_ENABLE unset the agent is byte-identical to before (nothing classified,
-# nothing logged, no Discord). When ON it ONLY decides + logs + pings Discord on a
-# regime CHANGE — it does not change what trades, except that MOMENTUM (the one
-# backtested, live rule) stays the executor. The other strategies are announced and
-# logged but will not place a live order until each is backtested AND its own exec
-# flag is set — so an unvalidated strategy can never silently pollute B's track record.
+# ── MARKET TYPES (see regime.py; the strategies that use them are in strategies.py) ─────
+# Which strategies may buy is set per account in accounts.py. An account that runs more than MOMENTUM
+# gets market-type notes automatically; REGIME_ENABLE=1 adds them for a MOMENTUM-only account.
 REGIME_ENABLE = os.getenv('REGIME_ENABLE', '') == '1'
 
 # Frozen, version-stamped thresholds. Pick them ONCE, in advance, and stamp the version
@@ -126,19 +120,6 @@ REGIME_BB_PERIOD     = 20     # Bollinger-band window
 REGIME_BB_LOOKBACK   = 120    # bars used to rank how tight the bands are now
 REGIME_SQUEEZE_PCTILE = 0.15  # band-width in the bottom 15% of that window → squeeze/coiling
 REGIME_MIN_BARS      = 130    # need this many daily bars before classifying (EMA50+ADX+BB warmup)
-
-# Per-strategy LIVE-EXECUTION switches. Momentum is the only backtested rule, so it is the
-# only executor by default. Turn another on ONLY after you've backtested it (env flags below).
-# Grid and DCA need different order mechanics than a single long entry, so they stay
-# decision-only in v1 regardless of the flag (clearly logged as 'exec: not-implemented-v1').
-REGIME_EXEC = {
-    'momentum':       True,
-    'mean_reversion': os.getenv('REGIME_EXEC_MEANREV',  '') == '1',
-    'breakout':       os.getenv('REGIME_EXEC_BREAKOUT', '') == '1',
-    'grid':           False,   # v1: announce-only (multi-order ladder not implemented)
-    'dca_hold':       False,   # v1: announce-only (periodic fixed-notional buy not implemented)
-    'defensive':      False,   # never enters by definition (hold cash / protect)
-}
 
 # ── FILES ─────────────────────────────────────────────────────
 LOG_DIR   = Path(__file__).parent / 'logs'

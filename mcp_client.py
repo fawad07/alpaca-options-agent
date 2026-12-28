@@ -211,10 +211,22 @@ async def crypto_positions(session) -> list:
             or '/' in str(p.get('symbol', ''))]
 
 
-async def buy_crypto(session, symbol: str, qty: float) -> dict:
+async def buy_crypto(session, symbol: str, qty: float, client_order_id: str) -> dict:
+    """client_order_id carries the strategy label (strategies.order_id)."""
     return await call(session, 'place_crypto_order', {
         'symbol': symbol, 'qty': str(qty), 'side': 'buy',
-        'type': 'market', 'time_in_force': 'gtc'})
+        'type': 'market', 'time_in_force': 'gtc', 'client_order_id': client_order_id})
+
+
+async def buy_orders(session, all_pages: bool = False) -> list:
+    """Finished buy orders, newest first: the latest 500, or every one."""
+    out, args = [], {'status': 'closed', 'side': 'buy', 'direction': 'desc', 'limit': 500}
+    while True:
+        rows = _rows(await call(session, 'get_orders', args))
+        out += rows
+        if not all_pages or len(rows) < 500:
+            return [o for o in out if o.get('side') == 'buy']
+        args = {**args, 'before_order_id': rows[-1]['id']}
 
 
 async def crypto_stop(session, symbol: str, qty: str, stop_price: float,

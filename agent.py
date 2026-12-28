@@ -20,6 +20,7 @@ from datetime import datetime
 import config as C
 import data as D
 import signals as S
+import strategies as ST
 from risk import RiskManager
 
 
@@ -91,6 +92,48 @@ def _ranked_signals(handlers, ordering='confidence'):
     return ranked, skipped
 
 
+def _views(acct) -> list:
+    """What the completed days say about each coin, for accounts that run more than MOMENTUM."""
+    if 'crypto' not in acct.asset_classes or not (len(acct.strategies) > 1 or C.REGIME_ENABLE):
+        return []
+    out = []
+    for pair in acct.crypto_universe:
+        try:
+            out.append(ST.view(pair))
+        except Exception as e:                       # one coin's bad data must not stop the others
+            print(f"  {pair}: strategies not checked — {type(e).__name__}: {e}")
+            out.append(ST.View(pair))
+    return out
+
+
+def _add_strategies(ranked, handlers, acct, views) -> list:
+    """MOMENTUM's candidates first, then the account's other strategies in priority order."""
+    if 'MOMENTUM' not in acct.strategies:
+        ranked = [c for c in ranked if c[2] != 'crypto']
+    crypto = next((h for h, _, ac in handlers if ac == 'crypto'), None)
+    more = ST.extra_candidates(views, acct.strategies, {c[3] for c in ranked})
+    return ranked + [(0.0, crypto, 'crypto', pair, sig, price) for pair, sig, price in more]
+
+
+def _announce(acct, views, labels) -> str:
+    """Log each coin's market type, ping Discord if it changed, and return 'BTC=CASH, ETH=DIP'."""
+    import regime as RG
+    tags, changes = [], []
+    for v in views:
+        coin = v.pair.replace('/', '').upper()
+        doing = (labels[coin] or 'MOMENTUM?') if coin in labels else ST.CASH if v.ok else ST.NO_DATA
+        tags.append(f"{v.pair.split('/')[0]}={doing}")
+        if v.ok:
+            changed, prev = RG.detect_change(acct.name, v.pair, v.regime)
+            RG.log_decision(acct.name, v.pair, v.regime, prev, doing)
+            if changed:
+                changes.append(f"`{v.pair}` {prev or 'first check'} → **{v.regime}** · now {doing}")
+    if changes:
+        import notify
+        notify.send("\n".join([f"🧭 **Risk Gate · Account {acct.name}** — market type changed"] + changes))
+    return ', '.join(tags)
+
+
 # ─────────────────────────── DRY RUN ───────────────────────────
 def run_dry():
     from accounts import current_account
@@ -101,7 +144,10 @@ def run_dry():
                      max_concurrent=acct.max_concurrent)
     print(f"  Equity ${equity:,.0f} | cap {acct.max_concurrent} | assets {'+'.join(acct.asset_classes)}"
           f" | risk/trade ${rm.max_spend():,.0f}")
-    ranked, skipped = _ranked_signals(_handlers(acct), acct.ordering)
+    handlers = _handlers(acct)
+    ranked, skipped = _ranked_signals(handlers, acct.ordering)
+    ranked = _add_strategies(ranked, handlers, acct, _views(acct))
+    skipped = [x for x in skipped if x[0] not in {c[3] for c in ranked}]
     print(f"  --- {len(ranked)} candidate signal(s) [{acct.ordering}-order], fill up to {acct.max_concurrent} ---")
     filled = 0
     for conf, h, ac, sym, sig, price in ranked:
@@ -137,7 +183,12 @@ async def run_live(account=None) -> dict:
         # starting open positions across all asset classes → one global count
         pos_by_h = [await h.get_positions(s) for h, _, _ in handlers]
         open0 = sum(len(p) for p in pos_by_h)
-        rm = RiskManager(equity=working, day_start_equity=working, open_positions=open0,
+        # Daily loss stop: compare with Alpaca's equity at the last market close. Without the account's
+        # daily_loss_stop, the start-of-day figure is today's own equity, so the stop never triggers.
+        day_start = working
+        if acct_cfg.daily_loss_stop and float(info.get('last_equity') or 0) > 0:
+            day_start = capital.working_equity(acct_cfg.name, float(info['last_equity']))
+        rm = RiskManager(equity=working, day_start_equity=day_start, open_positions=open0,
                          max_concurrent=acct_cfg.max_concurrent)
         print(f"  Equity ${equity:,.0f} | open {open0}/{acct_cfg.max_concurrent} | "
               f"assets {'+'.join(acct_cfg.asset_classes)} | risk/trade ${rm.max_spend():,.0f}")
@@ -181,10 +232,13 @@ async def run_live(account=None) -> dict:
         ranked, _ = _ranked_signals(handlers, acct_cfg.ordering)
         if not mkt:
             ranked = [c for c in ranked if c[2] != 'option']
+        views = _views(acct_cfg)
+        ranked = _add_strategies(ranked, handlers, acct_cfg, views)
         signals_n = len(ranked)
         for conf, h, ac, sym, sig, price in ranked:
-            ok, _ = rm.can_open_new()
+            ok, why = rm.can_open_new()
             if not ok:
+                print(f"  no new buys: {why}")
                 break
             if _norm(sym) in held_syms:
                 continue
@@ -192,43 +246,26 @@ async def run_live(account=None) -> dict:
             if label:
                 placed.append(label)
                 held_syms.add(_norm(sym))
+        labels = {k: v for h, _, _ in handlers for k, v in getattr(h, 'labels', {}).items()}
+        sold = [x for h, _, _ in handlers for x in getattr(h, 'sold', [])]
 
-    # ── regime-switcher observation layer (opt-in: REGIME_ENABLE; default OFF) ──
-    # Fully decoupled from the trade path above (free daily bars, no MCP session), so it
-    # can never break trading. It DECIDES the fitting strategy per symbol, LOGS every
-    # decision to logs/regime-<acct>.jsonl, and pings Discord only when a regime FLIPS.
-    # Momentum stays the sole live executor; the other strategies are announced + logged
-    # but execution-gated (config.REGIME_EXEC) until each is independently backtested.
-    regime_note = ''
-    if C.REGIME_ENABLE and 'crypto' in acct_cfg.asset_classes:
+    # what each coin is doing (its label, or CASH), and a Discord message when its market type changes.
+    # Runs after all trading is finished, so a problem here can't affect a trade.
+    coin_note = ''
+    if views:
         try:
-            import regime as RG
-            traded = {_norm(p.split()[-1]) for p in placed}      # symbols opened this run
-            changes, tags = [], []
-            for sym in acct_cfg.crypto_universe:
-                df = D.fetch_bars(sym, 'crypto')
-                dec = RG.classify(df, sym)
-                changed, prev = RG.detect_change(acct_cfg.name, dec)
-                RG.log_decision(acct_cfg.name, dec, changed=changed, prev=prev,
-                                mode=C.MODE, acted=_norm(sym) in traded)
-                tags.append(f"{sym.split('/')[0]}={dec.regime}/{dec.strategy}")
-                if changed:
-                    changes.append((dec, prev))
-            regime_note = " | regime: " + ", ".join(tags)
-            if changes:
-                import notify
-                lines = [f"🧭 **Risk Gate · Account {acct_cfg.name}** — regime change"]
-                lines += [RG.discord_line(dec, prev) for dec, prev in changes]
-                notify.send("\n".join(lines))
+            coin_note = '; coins: ' + _announce(acct_cfg, views, labels)
         except Exception as e:
-            print(f"  regime layer skipped: {type(e).__name__}: {e}")
+            print(f"  market notes skipped: {type(e).__name__}: {e}")
 
     # build the one-line journal summary of this pass
     parts = []
     if placed:
         parts.append("BOUGHT " + "; ".join(placed))
-    if exits_n:
-        parts.append(f"closed {exits_n} position(s)")
+    if sold:
+        parts.append("SOLD " + "; ".join(sold))
+    if exits_n > len(sold):
+        parts.append(f"closed {exits_n - len(sold)} position(s)")
     if not placed:
         if signals_n == 0:
             parts.append("no signal — nothing actionable across options + crypto")
@@ -243,8 +280,10 @@ async def run_live(account=None) -> dict:
         m = [f"🛡️ **Risk Gate · Account {acct_cfg.name}** ({'+'.join(acct_cfg.asset_classes)})"]
         if placed:
             m.append("🟢 Bought: " + "; ".join(placed))
-        if exits_n:
-            m.append(f"🔴 Closed: {exits_n} position(s)")
+        if sold:
+            m.append("🔴 Sold: " + "; ".join(sold))
+        if exits_n > len(sold):
+            m.append(f"🔴 Closed: {exits_n - len(sold)} position(s)")
         m.append(f"📊 Equity ${equity:,.0f} · {pct:+.2f}% · "
                  f"{rm.open_positions}/{acct_cfg.max_concurrent} slots held")
         notify.send("\n".join(m))
@@ -252,7 +291,7 @@ async def run_live(account=None) -> dict:
     return {'account': acct_cfg.name, 'assets': "+".join(acct_cfg.asset_classes),
             'equity': round(equity, 2), 'open_positions': rm.open_positions,
             'new_trades': len(placed), 'exits': exits_n,
-            'summary': "; ".join(parts) + regime_note}
+            'summary': "; ".join(parts) + coin_note}
 
 
 def run_once() -> dict:

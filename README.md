@@ -23,7 +23,9 @@ alpaca-options-agent/
 │   ├── accounts.py        per-account profiles (A = options-only; B = crypto-only since 2026-11-27)
 │   ├── agent.py           the brain: rank signals → risk gates → place trades → journal
 │   ├── signals.py         the "AI logic" (EMA/RSI → bull/bear/neutral)
-│   ├── regime.py          opt-in regime switcher: reads market regime → picks a strategy (decide+log+Discord)
+│   ├── regime.py          names the market type for each coin
+│   ├── strategies.py      the six buy/sell rules and the label each coin carries
+│   ├── strategy_results.py  profit or loss per strategy
 │   ├── data.py            daily price bars (stocks + crypto) via Yahoo
 │   ├── risk.py            the risk gates (sizing, caps, daily-loss halt)
 │   ├── journal.py         per-account decision journal (activity*.csv / ACTIVITY*.md)
@@ -65,7 +67,7 @@ alpaca-options-agent/
 │
 ├── submission/           hackathon deliverables (deck, write-up, video script, cover, social)
 ├── docs/                 guides (automation, deploy, monitoring, plan, tracker, checklist)
-│   └── DESIGN_*.md       design docs: regime switcher (built), harvest/withdrawal (C plan), cashout, …
+│   └── DESIGN_*.md       design docs: market types, harvest/withdrawal (C plan), cashout, …
 ├── .github/workflows/    cloud autonomy (see below)
 │
 └── config: .env.example · requirements.txt · render.yaml · LICENSE · build_deck.js · .gitignore
@@ -128,34 +130,27 @@ Per account: **≤2%** risked/trade · **≤ cap** open positions · **5%** dail
 defined-risk (long only) · options 14–60 DTE, TP+50%/SL−50% · crypto stop 15% / TP 30% /
 ≤15% notional per coin, with a broker `stop_limit` on every position.
 
-## 🔀 Strategy regime switcher (opt-in, OFF by default)
-A decision layer (`regime.py`) that, each run, reads the market regime for every crypto symbol
-and picks the ONE strategy that fits it — then **decides, explains, logs, and pings Discord on a
-regime change.** It does **not** change *what trades*: **momentum** (the one backtested, live
-rule) stays the only executor; the other strategies are *announced and logged but execution-gated*
-until each is independently backtested. So an unvalidated idea can be **shown, never counted** —
-which keeps Account B's track record (the mirror of the future real-money C) trustworthy.
+## 🔀 Six strategies, one label per coin (Account B, paper)
+Each run, `regime.py` names the type of market each coin is in and `strategies.py` decides which strategy,
+if any, wants to buy it. The coin keeps that strategy's label, and its sell rule, until it is sold. If two
+strategies want the same coin, the first in this table gets it.
 
-| Regime (checked safety-first) | Strategy | Action |
+| Label | Buys when | Sells at |
 |---|---|---|
-| Downtrend (ADX≥25, fast<slow) | Defensive | hold cash — **checked first, never knife-catches** |
-| Uptrend (ADX≥25, fast>slow) | Momentum | buy strength *(the live rule)* |
-| Squeeze (ADX<20, tight bands) | Breakout | arm; buy only on a range-high break |
-| Oversold dip (ADX<20, RSI<30, near low) | Mean-reversion | buy the dip for a bounce |
-| Calm range (ADX<20) | Grid | ladder buys/sells |
-| Transitional (ADX 20–25) | DCA-hold | defined do-nothing |
+| `MOMENTUM` | uptrend, not overheated | +30% / -15% |
+| `BREAKOUT` | prices were squeezed, then close above the 20-day high | +30% / -15% |
+| `DIP` | sideways market, low and oversold | back at the 20-day average / -15% |
+| `GRID` | calm sideways market, near the bottom of its range | near the top of the range / -15% |
+| `UNCLEAR` | no clear market type | +10% / -15% |
+| `DOWNTREND` | falling market, RSI climbs back above 30 | +20% / -15% |
+| `CASH` | never; shown when no rule applies | - |
 
-Honest by construction: **frozen, version-stamped thresholds** (can't be tuned in hindsight),
-**deterministic & pure** (same bars ⇒ same regime, replayable from the log), and **decoupled from
-the trade path** (free daily bars, no MCP session, try/except — a data quirk can't break trading).
-Writes `logs/regime-<account>.jsonl` (one replayable record/symbol/run) + flips in Discord.
-
-**Turn it on** (Account B only; A is never touched):
-```bash
-REGIME_ENABLE=1 AGENT_MODE=DRY_RUN DEPLOY_ACCOUNT=B .venv/bin/python agent.py
-```
-With `REGIME_ENABLE` unset the agent is byte-identical to before. Full design + how to enable a
-backtested strategy to actually trade: [`docs/DESIGN_regime.md`](docs/DESIGN_regime.md).
+- **No proven edge.** All six are on because B is paper money. `DOWNTREND` tested worst. Numbers:
+  [`research/BACKTEST_strategies.md`](research/BACKTEST_strategies.md).
+- Which strategies may buy is set per account in `accounts.py`. Any new account gets `MOMENTUM` only.
+- The label is stored in Alpaca's `client_order_id`, so it survives between cloud runs.
+- `./run.sh strategies b` shows trades, win rate and profit or loss per label.
+- Design: [`docs/superpowers/specs/2026-12-28-b-all-strategies-design.md`](docs/superpowers/specs/2026-12-28-b-all-strategies-design.md).
 
 > **Profit harvesting / withdrawals (Account C plan):** the honest profit-payout design — how a
 > future real-money Account C pays its owner back, rehearsed on paper B first — is fully specced in

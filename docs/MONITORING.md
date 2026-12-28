@@ -38,6 +38,9 @@ The table shows the newest runs at the bottom. Read the **"What happened"** colu
   met the entry rule. **This is normal and OK** — not every run trades.
 - **`N signal(s) fired but none opened (risk gate / ...)`** → a signal appeared but a
   **risk gate blocked it** on purpose. Also good — that's the whole point of Risk Gate.
+- **`coins: BTC=CASH, ETH=UNCLEAR`** (Account B) → the strategy label each coin carries, or `CASH`.
+  `NO DATA` 🚩 means its prices could not be loaded.
+- **`SOLD ETH/USD [UNCLEAR] +10%`** → that strategy's sell rule was met.
 - **`closed 1 position(s)`** → it hit a take-profit or stop and exited. Good.
 - **`market closed — no action`** → ran outside trading hours. Ignore.
 - **`ERROR: ...`** 🚩 → something failed mid-run. Tell me the message.

@@ -12,8 +12,9 @@ from __future__ import annotations
 import asyncio
 from decimal import Decimal, ROUND_DOWN
 import config as C
+import strategies as ST
 from instruments.base import InstrumentHandler
-from mcp_client import (crypto_positions, buy_crypto, crypto_stop,
+from mcp_client import (crypto_positions, buy_crypto, buy_orders, crypto_stop,
                         open_crypto_orders, cancel_order, close_option, _norm, to_pair,
                         BrokerError)
 
@@ -36,6 +37,10 @@ def _is_leftover(p: dict) -> bool:
 class CryptoSpotHandler(InstrumentHandler):
     asset_class = "crypto"
 
+    def __init__(self):
+        self.labels: dict = {}     # held coin -> strategy label; None if its order has no readable one
+        self.sold: list = []       # what this run sold, for the journal
+
     def wants(self, sig) -> bool:
         return sig.get('direction') == 'bull'             # long-only spot: no shorting
 
@@ -45,7 +50,7 @@ class CryptoSpotHandler(InstrumentHandler):
             return {'ok': False, 'note': 'no long entry / too small'}
         return {'ok': True,
                 'label': (f"BULL BUY {plan['qty']:.4f} (~${plan['notional']:,.0f}) @ ${price:,.2f}"
-                          f" · stop_limit ${plan['stop_price']:,.2f} / TP ${plan['tp_price']:,.2f}")}
+                          f" · stop_limit ${plan['stop_price']:,.2f} / sells {plan['sells']} [{plan['label']}]")}
 
     # ── pure planning (no session, capacity-agnostic) ─────────
     def plan_entry(self, symbol: str, sig: dict, price: float, rm) -> dict | None:
@@ -56,10 +61,11 @@ class CryptoSpotHandler(InstrumentHandler):
         if qty <= 0 or notional < 1:
             return None
         stop_price = round(price * (1 - C.CRYPTO_STOP_PCT), 2)
-        return {'symbol': symbol, 'qty': qty, 'notional': notional, 'price': price,
+        label = sig.get('strategy', 'MOMENTUM')
+        return {'label': label, 'sells': ST.RULES[label].sells,
+                'symbol': symbol, 'qty': qty, 'notional': notional, 'price': price,
                 'stop_price': stop_price,
                 'stop_limit_price': round(stop_price * (1 - C.CRYPTO_STOP_LIMIT_BUFFER), 2),
-                'tp_price': round(price * (1 + C.CRYPTO_TP_PCT), 2),
                 'worst_loss': worst}
 
     # ── live ──────────────────────────────────────────────────
@@ -67,23 +73,48 @@ class CryptoSpotHandler(InstrumentHandler):
         """Real holdings only. A leftover speck must not take a slot or block buying that coin."""
         return [p for p in await crypto_positions(s) if not _is_leftover(p)]
 
+    async def _read_labels(self, s, positions) -> dict:
+        """{coin: (label, signal day)} from each held coin's newest filled buy order."""
+        out: dict = {}
+        if not positions:
+            return out
+        try:
+            orders = [o for o in await buy_orders(s) if float(o.get('filled_qty') or 0) > 0]
+        except BrokerError as e:
+            print(f"  ⚠️ could not read the strategy labels — {str(e)[:160]}")
+            orders = []
+        orders.sort(key=lambda o: str(o.get('filled_at') or ''), reverse=True)
+        for p in positions:
+            coin = _norm(p.get('symbol'))
+            newest = next((o for o in orders if _norm(o.get('symbol')) == coin), {})
+            out[coin] = ST.read_id(newest.get('client_order_id'))
+            if out[coin] is None:
+                print(f"  {coin}: no readable label on its buy order — using the MOMENTUM sell rule")
+        return out
+
     async def manage_exits(self, s, positions, rm) -> int:
         """Broker stop_limit covers the downside. Here we (1) handle the AGENT-managed
-        take-profit (cancel the resting stop, then close) plus a backup stop close, then
+        sell rule of the strategy that bought the coin (cancel the resting stop, then close)
+        plus a backup stop close, then
         (2) ENSURE every remaining position has a resting stop_limit (self-heals if an
         entry-time stop failed to place)."""
         exits_n = 0
+        found = await self._read_labels(s, positions)
+        self.labels, self.sold = {k: v and v[0] for k, v in found.items()}, []
         for p in positions:
             sym = p.get('symbol')
+            label, bought_on = found.get(_norm(sym)) or ('MOMENTUM', None)
+            rule = ST.RULES[label]
             try:
                 plpc = float(p.get('unrealized_plpc', 0))
             except Exception:
                 plpc = 0.0
-            hit_tp = plpc >= C.CRYPTO_TP_PCT
             hit_stop = plpc <= -C.CRYPTO_STOP_PCT
-            if hit_tp or hit_stop:
-                why = 'take-profit' if hit_tp else 'stop (backup)'
-                print(f"  EXIT {sym}: {plpc:+.0%} — {why}, cancelling resting stop + closing")
+            hit_tp = rule.take is not None and plpc >= rule.take
+            hit_rule = not (hit_tp or hit_stop) and ST.sell_rule_met(label, to_pair(sym), bought_on)
+            if hit_tp or hit_stop or hit_rule:
+                why = 'stop (backup)' if hit_stop else f'sell rule: {rule.sells}'
+                print(f"  EXIT {sym} [{label}]: {plpc:+.0%} — {why}, cancelling resting stop + closing")
                 try:
                     for o in await open_crypto_orders(s, sym):
                         await cancel_order(s, o.get('id'))
@@ -93,6 +124,8 @@ class CryptoSpotHandler(InstrumentHandler):
                     continue
                 rm.open_positions -= 1
                 exits_n += 1
+                self.labels.pop(_norm(sym), None)
+                self.sold.append(f"{to_pair(sym)} [{label}] {plpc:+.0%}")
 
         # ensure protection on every still-open crypto position
         for p in await self.get_positions(s):
@@ -118,13 +151,17 @@ class CryptoSpotHandler(InstrumentHandler):
         if not plan:
             print(f"  {symbol}: no crypto entry (long-only / too small)")
             return None
-        print(f"  {symbol}: BULL — BUY {plan['qty']:.4f} (~${plan['notional']:,.0f}) @ ~${price:,.2f}"
+        label = plan['label']
+        print(f"  {symbol}: [{label}] — BUY {plan['qty']:.4f} (~${plan['notional']:,.0f}) @ ~${price:,.2f}"
               f"  stop_limit ${plan['stop_price']:,.2f}→${plan['stop_limit_price']:,.2f}"
-              f"  · TP ${plan['tp_price']:,.2f} (agent-managed)")
+              f"  · sells {plan['sells']} (agent-managed)")
         accepted = True
         try:
-            await buy_crypto(s, symbol, plan['qty'])
+            await buy_crypto(s, symbol, plan['qty'], ST.order_id(label, symbol, sig.get('day')))
         except BrokerError as e:
+            if 'client_order_id' in str(e).lower():     # Alpaca already has this buy: one per signal day
+                print(f"  {symbol}: {label} already bought this coin on this signal — waiting for a new day")
+                return None
             print(f"  {symbol}: ⚠️ buy not confirmed — {str(e)[:160]}")
             if not e.maybe_sent:
                 return None                         # definitely refused: nothing was bought
@@ -150,4 +187,5 @@ class CryptoSpotHandler(InstrumentHandler):
         if not accepted and fqty <= 0:
             return None                             # never showed up — don't claim a buy
         rm.open_positions += 1
-        return f"{plan['qty']:.4f} {symbol}"
+        self.labels[_norm(symbol)] = label
+        return f"{plan['qty']:.4f} {symbol} [{label}]"
