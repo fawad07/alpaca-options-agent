@@ -51,6 +51,7 @@ CRYPTO_STOP_PCT          = 0.15    # broker stop distance below entry
 CRYPTO_TP_PCT            = 0.30    # take-profit distance above entry (agent-managed — no OCO on crypto)
 CRYPTO_MAX_NOTIONAL_PCT  = 0.15    # cap one coin's notional vs equity
 CRYPTO_STOP_LIMIT_BUFFER = 0.02    # stop_limit's limit sits this far below the stop (crypto = stop_limit, not stop)
+CRYPTO_LEFTOVER_USD      = 1.00    # a coin worth less than this is a leftover speck, not a position
 
 # ── SIGNAL PARAMS ─────────────────────────────────────────────
 EMA_FAST      = 20
