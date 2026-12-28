@@ -229,6 +229,28 @@ async def buy_orders(session, all_pages: bool = False) -> list:
         args = {**args, 'before_order_id': rows[-1]['id']}
 
 
+async def bought_today(session, count_as: float) -> float:
+    """Dollars of buys since midnight New York time, from Alpaca's own orders. A buy that is still open, or
+    whose price or time can't be read, counts as `count_as` (a full buy), never as nothing."""
+    from zoneinfo import ZoneInfo
+    data = await call(session, 'get_orders', {'status': 'all', 'side': 'buy', 'direction': 'desc', 'limit': 500})
+    if not isinstance(data, (dict, list)):
+        raise BrokerError("could not read today's orders")
+    ny, total = ZoneInfo('America/New_York'), 0.0
+    for o in _rows(data):
+        if o.get('side') != 'buy':
+            continue
+        when = o.get('filled_at') or o.get('submitted_at') or o.get('created_at')
+        if when and _dt.datetime.fromisoformat(str(when).replace('Z', '+00:00')).astimezone(ny).date() \
+                != _dt.datetime.now(ny).date():
+            continue
+        qty, price = float(o.get('filled_qty') or 0), float(o.get('filled_avg_price') or 0)
+        finished = o.get('status') in ('filled', 'canceled', 'expired', 'rejected')
+        unclear = not finished or not when or (qty > 0 and price <= 0)
+        total += max(qty * price, count_as) if unclear else qty * price
+    return total
+
+
 async def crypto_stop(session, symbol: str, qty: str, stop_price: float,
                       limit_price: float) -> dict:
     """Broker-held stop-loss. Alpaca crypto rejects plain 'stop' — it accepts 'stop_limit',

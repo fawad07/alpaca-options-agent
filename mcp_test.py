@@ -27,12 +27,13 @@ SERVER_CMD = _resolve_server_cmd()
 def server_params(account=None) -> StdioServerParameters:
     """Launch the MCP server keyed to `account` (defaults to the single ALPACA_* account)."""
     from accounts import default_account, require_keys
+    from live_gate import use_real_money
     acct = account or default_account()
     require_keys(acct)
     env = {**os.environ,
            'ALPACA_API_KEY': acct.api_key,
            'ALPACA_SECRET_KEY': acct.secret_key,
-           'ALPACA_PAPER_TRADE': 'true'}          # paper only
+           'ALPACA_PAPER_TRADE': 'false' if use_real_money(acct) else 'true'}   # the one line that can reach real money
     return StdioServerParameters(command=SERVER_CMD, args=[], env=env)
 
 WANT = ['get_account_info', 'get_option_contracts', 'get_option_chain',

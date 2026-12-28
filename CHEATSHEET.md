@@ -129,6 +129,13 @@ Only `flatten execute` trades (on paper); nothing here ever moves real money. Ta
 
 ---
 
+## 🔒 Account C (real money, switched off)
+
+A copy of B with a live switch, emergency stop, $100 per buy and $300 per day limits, a typed confirmation and a
+cash-out block. Setup steps and warnings: [`docs/ACCOUNT_C.md`](docs/ACCOUNT_C.md).
+
+---
+
 ## Quick reference
 
 | I want to… | Command |

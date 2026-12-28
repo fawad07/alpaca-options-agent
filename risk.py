@@ -9,7 +9,15 @@ from __future__ import annotations
 import config as C
 
 
+FILL_CUSHION = 0.02     # with a dollar limit, aim 2% under it: a market order can fill above the last price
+
+
 class RiskManager:
+    # Dollar limits, set only for Account C (agent.py). None = no limit.
+    buy_limit: float | None = None
+    day_limit: float | None = None
+    spent_today: float = 0.0
+
     def __init__(self, equity: float, day_start_equity: float, open_positions: int,
                  max_concurrent: int | None = None):
         self.equity = equity
@@ -65,8 +73,20 @@ class RiskManager:
             return 0.0, 0.0, 0.0
         notional = min(self.equity * C.MAX_RISK_PER_TRADE_PCT / stop_pct,
                        self.equity * max_notional_pct)
+        if self.buy_limit is not None:
+            notional = min(notional, self.buy_limit * (1 - FILL_CUSHION))
         qty = notional / price
         return round(qty, 6), round(notional, 2), round(notional * stop_pct, 2)
+
+    def spend_ok(self, notional: float) -> tuple[bool, str]:
+        """Would this buy, filled 2% worse than planned, still fit under today's dollar limit?"""
+        need = notional / (1 - FILL_CUSHION)
+        if self.day_limit is not None and self.spent_today + need > self.day_limit + 0.01:
+            return False, f'daily limit: ${self.spent_today:,.0f} of ${self.day_limit:,.0f} already spent today'
+        return True, ''
+
+    def count_buy(self, notional: float) -> None:
+        self.spent_today += notional / (1 - FILL_CUSHION)
 
     # ── one call that checks the portfolio gates ─────────────
     def can_open_new(self) -> tuple[bool, str]:
