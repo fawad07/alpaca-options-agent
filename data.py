@@ -17,13 +17,15 @@ def fetch_bars(symbol: str, asset_class: str = 'stock', rng: str = '1y') -> pd.D
 
 
 def fetch_daily(symbol: str, rng: str = '1y') -> pd.DataFrame:
-    """Daily OHLC for a stock/ETF from Yahoo. Returns empty DataFrame on failure."""
+    """Daily OHLC for a stock/ETF from Yahoo. Returns an empty DataFrame on failure
+    and prints why, so a broken price feed can't pass for a quiet market."""
     try:
         r = requests.get(
             f"https://query1.finance.yahoo.com/v8/finance/chart/{symbol}",
             params={'interval': '1d', 'range': rng},
             headers={'User-Agent': 'Mozilla/5.0'}, timeout=15)
         if r.status_code != 200:
+            print(f'  {symbol}: price download failed (HTTP {r.status_code})')
             return pd.DataFrame()
         res = r.json()['chart']['result'][0]
         ts = res['timestamp']
@@ -34,5 +36,6 @@ def fetch_daily(symbol: str, rng: str = '1y') -> pd.DataFrame:
             'close': q['close'], 'volume': q['volume'],
         }).dropna(subset=['close']).set_index('time').sort_index()
         return df
-    except Exception:
+    except Exception as e:
+        print(f'  {symbol}: price download failed ({type(e).__name__})')
         return pd.DataFrame()

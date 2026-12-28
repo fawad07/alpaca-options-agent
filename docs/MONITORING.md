@@ -36,6 +36,9 @@ The table shows the newest runs at the bottom. Read the **"What happened"** colu
 - **`BOUGHT 3x AAPL call; ...`** → a real trade was placed. 🎉
 - **`no signal — all 7 symbols neutral/low-confidence`** → it ran fine, but nothing
   met the entry rule. **This is normal and OK** — not every run trades.
+- **`⚠️ no usable price data: PAXG/USD`** 🚩 → the bot could not get prices for the coins or
+  stocks named, so it **did not check them** this run. Once is usually a hiccup; if it repeats
+  every hour, the price feed is broken. The run's log says why.
 - **`N signal(s) fired but none opened (risk gate / ...)`** → a signal appeared but a
   **risk gate blocked it** on purpose. Also good — that's the whole point of Risk Gate.
 - **`coins: BTC=CASH, ETH=UNCLEAR`** (Account B) → the strategy label each coin carries, or `CASH`.
@@ -46,7 +49,7 @@ The table shows the newest runs at the bottom. Read the **"What happened"** colu
 - **`ERROR: ...`** 🚩 → something failed mid-run. Tell me the message.
 
 **Key mindset:** an empty dashboard is NOT a problem if the journal says
-"no signal." The journal is the truth. Silence never means "broken" anymore —
+"no signal" with no ⚠️ after it. The journal is the truth. Silence never means "broken" anymore —
 it means the journal will *tell you* it was a quiet day.
 
 ---
