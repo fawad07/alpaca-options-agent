@@ -75,8 +75,13 @@ def row(sym, ac):
 print(f"US market: {'OPEN' if mkt_open else 'CLOSED'} (ET; ignores holidays/early-close — Alpaca rejects holiday orders harmlessly) — options trade only when OPEN; crypto 24/7")
 print("OPTIONS underlyings  (Account A — bull→call, bear→put):")
 for s in C.UNIVERSE: row(s, 'stock')
-print("CRYPTO  (Account B — long-only spot, only BULL is actionable):")
+print("CRYPTO  (Account B — MOMENTUM, the first strategy; only BULL can buy):")
 for s in C.CRYPTO_UNIVERSE: row(s, 'crypto')
+import strategies as ST
+print("CRYPTO  (Account B — the other strategies, from completed days):")
+for s in C.CRYPTO_UNIVERSE:
+    v = ST.view(s)
+    print(f"  {s:9} market type: {v.regime:13} would buy: {', '.join(v.wants[:1]) or '—'}" if v.ok else f"  {s:9} no usable price data")
 PYEOF
 }
 
@@ -112,6 +117,10 @@ harvest(){ $PY harvest.py "$@"; }
 #   ./run.sh flatten reconcile b           # refresh the tax ledger (e.g. after an Alpaca-UI "close all")
 #   ./run.sh flatten execute b --yes       # ACTS: sell everything on paper + log the tax
 flatten(){ $PY flatten.py "$@"; }
+
+# profit or loss per strategy label, from Alpaca's records (read-only)
+#   ./run.sh strategies b
+strategies(){ $PY strategy_results.py "$@"; }
 
 trade(){  # force a cloud pass: a | b | both (default both)
   case "${1:-both}" in
@@ -174,6 +183,7 @@ case "${1:-menu}" in
   cashout)       shift; cashout "$@";;
   harvest)       shift; harvest "$@";;
   flatten)       shift; flatten "$@";;
+  strategies)    shift; strategies "$@";;
   menu|"")       menu;;
-  *) echo "usage: ./run.sh [all|status|compare|dashboard|trade [a|b|both]|autopilot [secs]|results|market|scheduler|signals|cashout <facts|preview|execute> [b] [amount]|harvest [b] [amount]|flatten <preview|reconcile|execute> [b] [--yes]]";;
+  *) echo "usage: ./run.sh [all|status|compare|dashboard|trade [a|b|both]|autopilot [secs]|results|market|scheduler|signals|cashout <facts|preview|execute> [b] [amount]|harvest [b] [amount]|flatten <preview|reconcile|execute> [b] [--yes]|strategies [b]]";;
 esac
