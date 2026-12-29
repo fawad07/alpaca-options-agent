@@ -9,8 +9,10 @@ filled, is reported as NOT sold.
 
 Two independent kill switches exist (by design):
   • Alpaca UI → "Close all positions" — the REAL bot-independent emergency stop. It works even if
-    this bot is down. Alpaca won't do the tax math, so run `flatten.py reconcile b` afterwards.
-  • this command — cancels resting stops, sells every position, confirms each fill, logs the tax.
+    this bot is down. It doesn't pause the agent, so also run `flatten.py pause b`. Alpaca won't do the tax
+    math, so run `flatten.py reconcile b` afterwards.
+  • this command — pauses the agent's buying, cancels every order, sells every position, confirms each fill,
+    logs the tax. The agent stays in cash until `flatten.py resume b`.
 
 Options and shares are sold too, but the tax ledger covers crypto only, and it says so.
 No "safe/unsafe" verdict, no advice. Tax numbers are ESTIMATES; confirm them with a tax pro
@@ -19,7 +21,9 @@ against Alpaca Form 1099-DA. Paper-only: the live connection must identify as a 
 CLI:
   .venv/bin/python flatten.py preview   b           # trades nothing: what a full exit realizes
   .venv/bin/python flatten.py reconcile b           # trades nothing: refresh the tax ledger
-  .venv/bin/python flatten.py execute   b --yes     # ACTS on paper: sell all + log the tax
+  .venv/bin/python flatten.py execute   b --yes     # ACTS on paper: sell all, log the tax, pause buying
+  .venv/bin/python flatten.py pause     b           # the agent buys nothing; sell rules and stops keep working
+  .venv/bin/python flatten.py resume    b           # let it buy again
 
 Design: docs/DESIGN_harvest.md  (emergency liquidation / flatten note)
 """
@@ -28,8 +32,9 @@ import argparse, asyncio
 import cashout, fills
 import ledger as LG
 from accounts import get_account
-from mcp_client import (mcp_session, account as acct_info, call, to_pair, _norm,
-                        assert_paper_account, submit_close, wait_filled)
+from mcp_client import (mcp_session, account as acct_info, call, to_pair, _norm, BrokerError,
+                        assert_paper_account, submit_close, wait_filled, open_crypto_orders,
+                        cancel_order, set_pause)
 
 _DUST = 0.01            # a position worth less than a cent: Alpaca may refuse to sell it
 
@@ -76,37 +81,79 @@ async def preview(acct) -> dict:
 
 
 # ── EXECUTE (the only acting step — confirmed, paper-only) ───────────────────────
-async def execute(acct, fill_timeout: float = 30.0, fee_wait: float = 3.0) -> dict:
-    """Sell EVERY position on PAPER. Caller must have confirmed (--yes). Submits all the closes
-    first (it's an emergency), then confirms each fill, then rebuilds the tax ledger from
-    Alpaca's records. One failure never stops the rest from being sold."""
-    f = await cashout.facts(acct)
-    sold, failed, dust, submitted = [], [], [], []
+async def _clear_orders(s, ours: set, tries: int = 8) -> None:
+    """Cancel every open order except our own sales, and wait until they are gone: an open buy could still fill."""
+    for _ in range(tries):
+        left = [o for o in await open_crypto_orders(s) if o.get('id') not in ours]
+        if not left:
+            return
+        for o in left:
+            try:
+                await cancel_order(s, o['id'])
+            except Exception:
+                pass                                    # already filled or cancelled; the next look decides
+        await asyncio.sleep(1)
+    raise BrokerError(f"{len(left)} order(s) still open: {', '.join(str(o.get('symbol')) for o in left)}")
+
+
+async def execute(acct, fill_timeout: float = 30.0, fee_wait: float = 3.0, rounds: int = 4) -> dict:
+    """Sell EVERY position on PAPER. Caller must have confirmed (--yes). Pauses the agent's buying, then cancels
+    orders and sells what is held, and looks again until nothing is left (a buy may fill in the middle). Then
+    rebuilds the tax ledger from Alpaca's records. One failure never stops the rest from being sold."""
+    sold, failed, dust, seen = [], [], [], {}
+    ours, skip = set(), set()                           # our sale order ids; symbols not to try again
     ledger, ledger_error = None, None
     async with mcp_session(acct) as s:
         await assert_paper_account(s)
-        if f['positions']:
+        try:
+            await set_pause(s, True)                    # first, so a scheduled run can't buy it all back
+            paused = True
+        except Exception:
+            paused = False
+        try:
+            await call(s, 'cancel_all_orders')          # resting stops hold the coins
+        except Exception:
+            pass                                        # _clear_orders tries one by one and reports what's left
+        for n in range(rounds):
+            problems = []                               # only what is still wrong after the last look counts
             try:
-                await call(s, 'cancel_all_orders')      # resting stops hold the coins
+                await _clear_orders(s, ours)
             except Exception as e:
-                failed.append(f'could not cancel resting orders: {str(e)[:160]}')
-        for p in f['positions']:
-            sym = to_pair(p['symbol']) if p['is_crypto'] else p['symbol']
+                problems.append(f'could not cancel all orders: {str(e)[:160]}')
             try:
-                submitted.append((p, await submit_close(s, sym)))
+                held = [p for p in await cashout.positions(s) if p['symbol'] not in skip]
             except Exception as e:
-                if abs(p['market_value']) < _DUST:
-                    dust.append(p['symbol'])
-                else:
-                    failed.append(f"{p['symbol']} NOT sold: {str(e)[:200]}")
-        for p, oid in submitted:
-            LG.tag_order(acct.name, oid, 'flatten')
-            try:
-                o = await wait_filled(s, oid, timeout=fill_timeout)
-                sold.append({'symbol': p['symbol'], 'order_id': oid, 'qty': o.get('filled_qty'),
-                             'price': o.get('filled_avg_price')})
-            except Exception as e:
-                failed.append(f"{p['symbol']} sale NOT confirmed: {str(e)[:200]}")
+                problems.append(f'could not read your positions: {str(e)[:160]}')
+                await asyncio.sleep(2)
+                continue
+            if not held:
+                break
+            if n == rounds - 1:
+                problems.append(f"still held: {', '.join(p['symbol'] for p in held)}")
+                break
+            submitted = []
+            for p in held:
+                seen[p['symbol']] = p
+                try:
+                    oid = await submit_close(s, to_pair(p['symbol']) if p['is_crypto'] else p['symbol'])
+                    submitted.append((p, oid)); ours.add(oid)
+                except Exception as e:
+                    skip.add(p['symbol'])
+                    if abs(p['market_value']) < _DUST:
+                        dust.append(p['symbol'])
+                    else:
+                        failed.append(f"{p['symbol']} NOT sold: {str(e)[:200]}")
+            for p, oid in submitted:
+                LG.tag_order(acct.name, oid, 'flatten')
+                try:
+                    o = await wait_filled(s, oid, timeout=fill_timeout)
+                    sold.append({'symbol': p['symbol'], 'order_id': oid, 'qty': o.get('filled_qty'),
+                                 'price': o.get('filled_avg_price')})
+                except Exception as e:
+                    skip.add(p['symbol'])
+                    failed.append(f"{p['symbol']} sale NOT confirmed: {str(e)[:200]}")
+            await asyncio.sleep(1)                      # let Alpaca's position list catch up
+        failed += problems
         try:
             for attempt in range(5):                    # fees post a few seconds after a fill
                 ledger = await fills.sync_session(acct, s)
@@ -127,9 +174,15 @@ async def execute(acct, fill_timeout: float = 30.0, fee_wait: float = 3.0) -> di
                 x['proceeds'] = round(sum(float(r['proceeds']) for r in rows), 2)
                 x['realized'] = round(sum(float(r['gain_loss']) for r in rows), 2)
     return {'account': acct.name, 'sold': sold, 'failed': failed, 'dust': dust,
-            'complete': not failed, 'equity_after': equity, 'ledger_error': ledger_error,
+            'complete': not failed, 'paused': paused, 'equity_after': equity, 'ledger_error': ledger_error,
             'tax_summary': ledger and ledger['tax_summary'],
-            'notes': (fills.notes(ledger) if ledger else []) + _not_in_ledger(f['positions'])}
+            'notes': (fills.notes(ledger) if ledger else []) + _not_in_ledger(list(seen.values()))}
+
+
+async def set_paused(acct, on: bool) -> None:
+    """Stop or restart the agent's BUYING on this account. Sell rules and stops keep working either way."""
+    async with mcp_session(acct) as s:
+        await set_pause(s, on)
 
 
 # ── CLI / pretty-print ───────────────────────────────────────────────────────────
@@ -159,6 +212,7 @@ def _print_preview(p: dict) -> None:
               f"long-term {r['long_combined']:.0%}; before the sale fee)")
     print(f"  • Tax already booked this year (est, netted): {_money(p['tax_owed_ytd_before'])}")
     _print_notes(p['notes'])
+    print("  • execute also pauses the agent's buying until you run: flatten resume")
     print("  (nothing was traded. ESTIMATES only — not financial or tax advice.)")
 
 
@@ -176,6 +230,12 @@ def _print_execute(p: dict) -> None:
     if p['failed']:
         print("  ✖ Check your positions in Alpaca. Stops were cancelled; the agent puts them back on "
               "its next run.")
+    if p['paused']:
+        print("  • The agent's buying is PAUSED, in the cloud too. To let it buy again: "
+              f"./run.sh flatten resume {p['account'].lower()}")
+    else:
+        print("  ✖ NOT PAUSED: the agent may buy again on its next run. Turn off this account's trade workflow "
+              "on GitHub (Actions tab) and stop any local autopilot.")
     if p['dust']:
         print(f"  • Left behind, worth under 1 cent: {', '.join(p['dust'])}")
     if p['equity_after'] is not None:
@@ -202,7 +262,7 @@ def _print_reconcile(r: dict) -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description='Emergency full-exit (flatten) — paper rehearsal.')
-    ap.add_argument('cmd', choices=['preview', 'execute', 'reconcile'])
+    ap.add_argument('cmd', choices=['preview', 'execute', 'reconcile', 'pause', 'resume'])
     ap.add_argument('acct', nargs='?', default='B')
     ap.add_argument('--yes', action='store_true', help='required to actually execute')
     args = ap.parse_args()
@@ -210,10 +270,14 @@ def main() -> None:
 
     if args.cmd == 'reconcile':
         _print_reconcile(asyncio.run(fills.sync(acct)))
+    elif args.cmd in ('pause', 'resume'):
+        asyncio.run(set_paused(acct, args.cmd == 'pause'))
+        print(f"  Account {acct.name}: buying is " + ('PAUSED. Sell rules and stops keep working.'
+              if args.cmd == 'pause' else 'on again from the next run.'))
     elif args.cmd == 'execute' and args.yes:
         p = asyncio.run(execute(acct))
         _print_execute(p)
-        if not p['complete'] or p['ledger_error']:
+        if not (p['complete'] and p['paused']) or p['ledger_error']:
             raise SystemExit(1)
     else:
         if args.cmd == 'execute':

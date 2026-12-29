@@ -227,6 +227,180 @@ class FlattenStock(Base):
         self.assertEqual([(l['symbol'], l['proceeds'], l['realized']) for l in p['legs']], [('SPY', 73500.0, -3976.0)])
 
 
+class Flaky(Broker):
+    """Chosen reads fail: fail(tool, how many calls of that tool so far, broker) -> True."""
+    def __init__(self, fail, **kw):
+        super().__init__(**kw); self.fail, self.n = fail, {}
+
+    async def call_tool(self, tool, args):
+        self.n[tool] = self.n.get(tool, 0) + 1
+        if self.fail(tool, self.n[tool], self):
+            self.calls.append(tool)
+            return self._err('HTTP error 500')
+        return await super().call_tool(tool, args)
+
+
+class ErrorsDuringTrading(Case):
+    def test_one_failed_option_lookup_does_not_lose_the_report(self):
+        from instruments.options import OptionsHandler
+        h = OptionsHandler()
+
+        async def enter(s, sym, sig, price, rm):
+            if sym == 'QQQ':
+                raise M.BrokerError('get_option_contracts:\nHTTP error 500')
+            rm.open_positions += 1
+            return f'1x {sym}'
+        h.scan_and_enter = enter
+        ranked = [(.9, h, 'option', s, {'direction': 'bear'}, 500.0) for s in ('SPY', 'QQQ', 'MSFT')]
+        with mock.patch('agent._handlers', return_value=[(h, (), 'option')]), \
+                mock.patch('agent._ranked_signals', return_value=(ranked, [])):
+            r = self.go(Broker(), a=A)
+        self.assertEqual(r['new_trades'], 2)
+        self.assertIn('BOUGHT 1x SPY; 1x MSFT', r['summary']); self.assertIn('QQQ', r['summary']); self.assertNotIn('\n', r['summary'])
+        self.assertTrue(any('1x MSFT' in m and 'QQQ' in m for m in self.sent), self.sent)
+
+    def test_a_failed_look_after_a_coin_buy_still_gets_its_stop(self):
+        once = []                                                               # only the first look after the buy fails
+        b = Flaky(lambda t, n, b: t == 'get_all_positions' and b.buys and not once and not once.append(1))
+        r = self.go(b, {'ETH/USD': ('UNCLEAR',)})
+        self.assertTrue(once); self.assertIn('BOUGHT', r['summary']); self.assertEqual(len(b.stops), 1)
+
+    def test_coin_buys_are_reported_even_if_positions_stay_unreadable(self):
+        b = Flaky(lambda t, n, b: t == 'get_all_positions' and b.buys)
+        r = self.go(b, {'ETH/USD': ('UNCLEAR',), 'BTC/USD': ('UNCLEAR',)})
+        self.assertEqual((len(b.buys), r['new_trades']), (2, 2)); self.assertIn('ETH/USD', r['summary'])
+
+    def test_an_unconfirmed_buy_that_cannot_be_checked_is_mentioned(self):
+        class Timeout(Flaky):
+            async def call_tool(self, tool, args):
+                out = await super().call_tool(tool, args)
+                return self._err('timed out') if tool == 'place_crypto_order' and args['side'] == 'buy' else out
+        r = self.go(Timeout(lambda t, n, b: t == 'get_all_positions' and b.buys), {'ETH/USD': ('UNCLEAR',)})
+        self.assertEqual(r['new_trades'], 0); self.assertRegex(r['summary'], 'ETH/USD.*could not be confirmed')
+
+    def test_a_failed_sell_check_is_reported_and_nothing_is_bought(self):
+        b = Flaky(lambda t, n, b: t == 'get_all_positions' and n == 3, positions=[TS.held('BTCUSD')])
+        r = self.go(b, {'ETH/USD': ('UNCLEAR',)})
+        self.assertIn('sell check failed', r['summary']); self.assertEqual(b.buys, [])
+
+
+class OldOptionCleanup(Case):
+    def test_a_failed_read_does_not_skip_the_coin_sell_rules(self):
+        for bad in (2, 3):                                                      # the read before the closes, and after
+            with self.subTest(bad):
+                b = Flaky(lambda t, n, b: t == 'get_all_positions' and n == bad, prices={'BTCUSD': 80, 'SPY270122P00730000': 5},
+                          positions=[TS.held('BTCUSD', -.2), TS.held('ETHUSD'), option('SPY270122P00730000')])
+                r = self.go(b)
+                self.assertIn('SOLD BTC/USD', r['summary']); self.assertIn('old option', r['summary'])
+                self.assertEqual([o['symbol'] for o in b.stops], ['ETH/USD'])   # the missing stop is put back
+
+
+class RealWithdrawals(Case):
+    """$1,000 put in, $200 withdrawn, $800 left."""
+    def c(self, equity, real, number):
+        capital.save_state({'C': {'contributed': 1000.0, 'withdrawn': 200.0}})
+        with env(**(ALL_ON if real else {})):
+            return self.go(Broker(equity=equity, last_equity=800, number=number), {'ETH/USD': ('UNCLEAR',)}, a=C)
+
+    def test_real_money_sizes_from_what_is_left(self):
+        self.c(800, True, '9'); self.assertIn('risk/trade $16', self.out)
+
+    def test_a_small_real_drop_does_not_block_buys(self):
+        self.assertEqual(self.c(770, True, '9')['new_trades'], 1)               # down 3.75%, not 5%
+
+    def test_paper_still_takes_the_withdrawal_off(self):
+        self.c(800, False, 'PA1'); self.assertIn('risk/trade $12', self.out)
+
+
+class FlattenEverything(Case):
+    def flat(self, b, **kw):
+        self.broker = b
+        return run(flatten.execute(ACCT, fee_wait=0, **kw))
+
+    def order(self, sym='ETH/USD', oid='buy1'):
+        return {'id': oid, 'symbol': sym, 'side': 'buy', 'type': 'market'}
+
+    def test_an_open_buy_is_cancelled_when_nothing_is_held(self):
+        b = Broker(); b.stops = [self.order()]
+        out = self.flat(b); self.assertEqual((b.stops, out['complete'], out['sold']), ([], True, []))
+
+    def test_a_buy_that_fills_during_the_cancel_is_sold(self):
+        class Fills(Broker):
+            async def call_tool(self, tool, args):
+                if tool in ('cancel_all_orders', 'cancel_order_by_id') and self.stops:
+                    self.stops = []; self.positions.append(pos('ETHUSD', 1, 100, 100))
+                return await super().call_tool(tool, args)
+        b = Fills(prices={'ETH/USD': 100}); b.stops = [self.order()]
+        out = self.flat(b); self.assertEqual(([x['symbol'] for x in out['sold']], b.positions, out['complete']), (['ETHUSD'], [], True))
+
+    def test_a_buy_that_fills_during_the_sales_is_sold_too(self):
+        class Late(Broker):
+            async def call_tool(self, tool, args):
+                out = await super().call_tool(tool, args)
+                if tool == 'close_position' and self.calls.count('close_position') == 1:
+                    self.positions.append(pos('BTCUSD', 1, 100, 100))           # the same coin again
+                return out
+        b = Late(positions=[pos('BTCUSD', 2, 100, 100)], prices={'BTC/USD': 100})
+        out = self.flat(b); self.assertEqual((len(out['sold']), b.positions, out['complete']), (2, [], True))
+
+    def test_an_order_that_will_not_cancel_is_not_complete(self):
+        b = Flaky(lambda t, n, b: t.startswith('cancel')); b.stops = [self.order()]
+        out = self.flat(b); self.assertFalse(out['complete']); self.assertIn('still open', out['failed'][0])
+
+    def test_its_own_unfinished_sale_is_not_cancelled(self):
+        class Slow(Broker):
+            async def call_tool(self, tool, args):
+                out = await super().call_tool(tool, args)
+                if tool == 'close_position':
+                    self.stops.append({'id': 'close-BTC/USD', 'symbol': 'BTC/USD', 'side': 'sell', 'type': 'market'})
+                return out
+        b = Slow(positions=[pos('BTCUSD', 1, 100, 100)], never_fill={'BTC/USD'})
+        out = self.flat(b, fill_timeout=0)
+        self.assertEqual(([o['id'] for o in b.stops], out['complete'], b.calls.count('close_position')), (['close-BTC/USD'], False, 1))
+
+    def test_unreadable_positions_are_not_complete(self):
+        self.assertFalse(self.flat(Flaky(lambda t, n, b: t == 'get_all_positions'))['complete'])
+
+
+class PauseAfterFlatten(Case):
+    WANT = {'ETH/USD': ('UNCLEAR',)}
+
+    def test_the_agent_does_not_buy_back_until_resumed(self):
+        self.broker = b = Broker(positions=[pos('BTCUSD', 1, 100, 100)], prices={'BTC/USD': 100})
+        out = run(flatten.execute(ACCT, fee_wait=0)); self.assertTrue(out['complete'] and out['paused'])
+        self.assertLess(b.calls.index('create_watchlist'), b.calls.index('close_position'))     # paused before selling
+        r = self.go(b, self.WANT); self.assertEqual(b.buys, []); self.assertIn('PAUSED', r['summary'])
+        run(flatten.set_paused(ACCT, False))
+        self.assertEqual(self.go(b, self.WANT)['new_trades'], 1)
+
+    def test_a_pause_does_not_stop_sells_or_stops(self):
+        b = Broker(positions=[TS.held('BTCUSD', -.2), TS.held('ETHUSD')], prices={'BTCUSD': 80})
+        b.watchlists = [{'id': 'w', 'name': M.PAUSE_LIST}, {'id': 'mine', 'name': 'Tech'}]
+        r = self.go(b); self.assertIn('SOLD BTC/USD', r['summary']); self.assertEqual([o['symbol'] for o in b.stops], ['ETH/USD'])
+        self.broker = b; run(flatten.set_paused(ACCT, False)); self.assertEqual([w['name'] for w in b.watchlists], ['Tech'])
+
+    def test_a_pause_set_during_a_run_stops_the_next_buy(self):
+        class PausedAfterOne(Broker):
+            async def call_tool(self, tool, args):
+                out = await super().call_tool(tool, args)
+                if tool == 'place_crypto_order' and args['side'] == 'buy':
+                    self.watchlists = [{'id': 'w', 'name': M.PAUSE_LIST}]
+                return out
+        b = PausedAfterOne(); r = self.go(b, {p: ('UNCLEAR',) for p in TS.COINS}); self.assertEqual((len(b.buys), r['new_trades']), (1, 1))
+
+    def test_an_unreadable_flag_means_no_buys(self):
+        b = Flaky(lambda t, n, b: t == 'get_watchlists')
+        r = self.go(b, self.WANT); self.assertEqual(b.buys, []); self.assertIn('pause', r['summary'])
+
+    def test_a_failed_pause_is_reported_and_everything_is_still_sold(self):
+        self.broker = Flaky(lambda t, n, b: t == 'create_watchlist', positions=[pos('BTCUSD', 1, 100, 100)], prices={'BTC/USD': 100})
+        out = run(flatten.execute(ACCT, fee_wait=0)); self.assertEqual((out['complete'], out['paused']), (True, False))
+        text = io.StringIO()
+        with contextlib.redirect_stdout(text):
+            flatten._print_execute(out)
+        self.assertIn('NOT PAUSED', text.getvalue())
+
+
 class HarvestGate(Base):
     """The fake account has $1,000 equity and $100 cash."""
     def setUp(self):

@@ -113,7 +113,9 @@ Only `flatten execute` trades (on paper); nothing here ever moves real money. Ta
 
 ./run.sh flatten preview b      # never trades: what selling EVERYTHING would realize + estimated tax
 ./run.sh flatten reconcile b    # refresh the tax ledger, e.g. after Alpaca's own "Close all positions"
-./run.sh flatten execute b --yes  # ACTS on paper: sell all → cash, each sell logged in the tax ledger
+./run.sh flatten execute b --yes  # ACTS on paper: sell all → cash, log the tax, and PAUSE the agent's buying
+./run.sh flatten pause b        # the agent buys nothing, in the cloud too; sell rules and stops keep working
+./run.sh flatten resume b       # let it buy again (needed after every flatten)
 ```
 
 - **Flatten** is the deliberate "sell it all" lever. It is NOT gated (flattening is your choice). It
@@ -122,7 +124,7 @@ Only `flatten execute` trades (on paper); nothing here ever moves real money. Ta
 - **The tax ledger is rebuilt from Alpaca's own records** each time you run `harvest`, `flatten` or
   `report.py`: real prices, dates and fees. It doesn't matter how a sale happened.
 - The **real bot-independent kill switch** is Alpaca's own UI → *Close all positions* (works even if the
-  bot is down). Afterwards run `./run.sh flatten reconcile b` to bring the tax ledger up to date.
+  bot is down). It doesn't pause the agent, so also run `./run.sh flatten pause b`. Afterwards run `./run.sh flatten reconcile b` to bring the tax ledger up to date.
 - `harvest`, `preview` and `reconcile` never trade, but they do rewrite the local tax files
   (`lots-B.csv`, `disposals-B.csv`). Don't edit those two by hand. They're git-ignored because this repo is
   public, so **back up** your `form8949-*.csv` and `deposits-*.csv` yourself.
@@ -153,6 +155,7 @@ cash-out block. Setup steps and warnings: [`docs/ACCOUNT_C.md`](docs/ACCOUNT_C.m
 | Max safe harvest right now | `./run.sh harvest b` |
 | Preview selling everything | `./run.sh flatten preview b` |
 | Emergency flatten (paper) | `./run.sh flatten execute b --yes` |
+| Pause / restart the bot's buying | `./run.sh flatten pause b` / `./run.sh flatten resume b` |
 | Year-end tax report | `.venv/bin/python report.py b` |
 | See results per strategy | `./run.sh strategies b` |
 | Is the market open? | `./run.sh market` |

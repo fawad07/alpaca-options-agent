@@ -36,21 +36,22 @@ def _is_crypto(p: dict) -> bool:
             or '/' in str(p.get('symbol', '')))
 
 
+async def positions(session) -> list:
+    """Everything held (shares too: an exercised option leaves some behind), with numbers as numbers."""
+    return [{'symbol': str(p.get('symbol', '')), 'is_crypto': _is_crypto(p),
+             'market_value': float(p.get('market_value', 0) or 0),
+             'unrealized_pl': float(p.get('unrealized_pl', 0) or 0), 'qty': p.get('qty')}
+            for p in await all_positions(session)]
+
+
 # ── FACTS (read-only) ─────────────────────────────────────────────────────────
 async def facts(acct) -> dict:
     async with mcp_session(acct) as s:
         a = await acct_info(s)
-        pos = await all_positions(s)              # shares too: an exercised option leaves some behind
+        held = await positions(s)
     equity = float(a.get('equity', 0) or 0)
-    positions = []
-    for p in pos:
-        mv = float(p.get('market_value', 0) or 0)
-        upl = float(p.get('unrealized_pl', 0) or 0)
-        positions.append({'symbol': str(p.get('symbol', '')),
-                          'is_crypto': _is_crypto(p), 'market_value': mv,
-                          'unrealized_pl': upl, 'qty': p.get('qty')})
-    pos_value = sum(p['market_value'] for p in positions)
-    unrealized = sum(p['unrealized_pl'] for p in positions)
+    pos_value = sum(p['market_value'] for p in held)
+    unrealized = sum(p['unrealized_pl'] for p in held)
     w = capital.withdrawn(acct.name)
     working = equity - w
     # "Profit vs contributed" measured on working equity; realized ≈ profit that isn't
@@ -63,7 +64,7 @@ async def facts(acct) -> dict:
     free_cash = max(0.0, float(a.get('cash', 0) or 0) - (w if paper else 0.0))
     return {
         'account': acct.name, 'paper': paper, 'equity': equity, 'free_cash': free_cash,
-        'positions': positions, 'position_value': pos_value, 'unrealized': unrealized,
+        'positions': held, 'position_value': pos_value, 'unrealized': unrealized,
         'withdrawn': w, 'working_equity': working,
         'contributed': capital.contributed(acct.name),
         'profit': profit, 'realized_est': realized_est,

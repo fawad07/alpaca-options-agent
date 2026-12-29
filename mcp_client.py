@@ -95,6 +95,34 @@ async def all_positions(session) -> list:
     return _rows(await call(session, 'get_all_positions'))
 
 
+# ── "stay in cash" flag ───────────────────────────────────────
+# A watchlist with this name on the Alpaca account means: buy nothing. It lives at Alpaca so the cloud run and this
+# computer see the same flag. Alpaca's own suspend_trade setting would also block sells and stop orders.
+PAUSE_LIST = 'RISK-GATE-PAUSED'
+
+
+async def _pause_ids(session) -> list:
+    data = await call(session, 'get_watchlists')
+    if not isinstance(data, list) and not (isinstance(data, dict) and isinstance(data.get('result'), list)):
+        raise BrokerError('could not read the pause flag')
+    return [w['id'] for w in _rows(data) if w.get('name') == PAUSE_LIST]
+
+
+async def is_paused(session) -> bool:
+    return bool(await _pause_ids(session))
+
+
+async def set_pause(session, on: bool) -> None:
+    """Turn the flag on or off, then check with Alpaca that it worked. Raises if it didn't."""
+    ids = await _pause_ids(session)
+    if on and not ids:
+        await call(session, 'create_watchlist', {'name': PAUSE_LIST})
+    for i in [] if on else ids:
+        await call(session, 'delete_watchlist_by_id', {'watchlist_id': i})
+    if await is_paused(session) != on:
+        raise BrokerError('Alpaca did not save the pause flag')
+
+
 async def option_positions(session) -> list:
     rows = _rows(await call(session, 'get_all_positions'))
     return [p for p in rows if 'option' in str(p.get('asset_class', '')).lower()]
