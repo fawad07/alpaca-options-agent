@@ -38,7 +38,7 @@ class FakeBroker:
         self.positions, self.fills, self.fees = list(positions), list(fills), list(fees)
         self.number, self.refuse, self.never_fill = number, set(refuse), set(never_fill)
         self.prices, self.activity_error = prices or {}, activity_error
-        self.calls, self.orders = [], {}
+        self.calls, self.orders, self.watchlists = [], {}, []
 
     def _ok(self, data):
         return NS(isError=False, content=[NS(text=json.dumps({'_alpaca_mcp_security': {}, 'data': data}))])
@@ -52,6 +52,14 @@ class FakeBroker:
             return self._ok({'account_number': self.number, 'equity': '1000', 'cash': '100'})
         if tool == 'get_all_positions':
             return self._ok({'result': self.positions})
+        if tool == 'get_watchlists':
+            return self._ok({'result': self.watchlists})
+        if tool == 'create_watchlist':
+            self.watchlists.append({'id': f'w{len(self.watchlists)}', 'name': args['name']})
+            return self._ok(self.watchlists[-1])
+        if tool == 'delete_watchlist_by_id':
+            self.watchlists = [w for w in self.watchlists if w['id'] != args['watchlist_id']]
+            return self._ok({})
         if tool == 'get_account_activities':
             if self.activity_error:
                 return self._err('HTTP error 500: Internal')

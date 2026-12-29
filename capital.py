@@ -7,7 +7,8 @@ ONE honest number governs everything:
 
 On a PAPER account the "withdrawn" cash physically stays (Alpaca exposes no transfer
 tool), so we *account* for it as gone via a ledger. On a real account the same number
-maps to a real wire. Sizing and P&L views call working_equity() so money you've taken
+maps to a real wire, which has already left the equity, so nothing is subtracted
+(paper=False). Sizing and P&L views call working_equity() so money you've taken
 out is never re-traded.
 
 Invisible at zero: with cumulative_withdrawn = 0, working_equity == actual_equity, so
@@ -61,9 +62,10 @@ def contributed(name: str) -> float:
     return float(_acct(load_state(), name)['contributed'])
 
 
-def working_equity(name: str, actual_equity: float) -> float:
-    """actual_equity minus everything withdrawn to date (floored at 0)."""
-    return max(0.0, float(actual_equity) - withdrawn(name))
+def working_equity(name: str, actual_equity: float, paper: bool = True) -> float:
+    """What the account may trade with. On paper, withdrawn cash is still in the equity, so it comes off here.
+    On real money it has already left."""
+    return max(0.0, float(actual_equity) - (withdrawn(name) if paper else 0.0))
 
 
 def recorded(name: str) -> bool:

@@ -191,7 +191,7 @@ def run_dry():
 # ────────────────────────── LIVE PAPER (via MCP) ───────────────
 async def run_live(account=None) -> dict:
     from mcp_client import (mcp_session, account as acct_info, bought_today, net_transfers,
-                            underlying, _norm)
+                            underlying, is_paused, _norm)
     from accounts import current_account
     acct_cfg = account or current_account()
     if acct_cfg.live and LG.killed():
@@ -206,7 +206,7 @@ async def run_live(account=None) -> dict:
     real_money = LG.use_real_money(acct_cfg)
     mode = 'REAL MONEY' if real_money else 'LIVE_PAPER'
     print(f"\n=== Agent run @ {datetime.now():%Y-%m-%d %H:%M}  [{mode} · account {acct_cfg.name}] ===")
-    placed, exits_n = [], 0
+    placed, exits_n, problems = [], 0, []        # problems go in the journal line and the Discord message
     async with mcp_session(acct_cfg) as s:
         info = await acct_info(s)
         LG.check_account(acct_cfg, info)
@@ -214,9 +214,9 @@ async def run_live(account=None) -> dict:
         # Size off WORKING equity (actual − anything withdrawn via the cash-out tool) so
         # money you've taken out is never re-traded. Invisible until a withdrawal is
         # recorded: with withdrawn = 0, working == equity, so A and un-withdrawn B are
-        # byte-identical to before. See capital.py / docs/DESIGN_cashout.md.
+        # byte-identical to before. Real withdrawals have already left the equity. See capital.py.
         import capital
-        working = capital.working_equity(acct_cfg.name, equity)
+        working = capital.working_equity(acct_cfg.name, equity, paper=not real_money)
         # starting open positions across all asset classes → one global count
         pos_by_h = [await h.get_positions(s) for h, _, _ in handlers]
         open0 = sum(len(p) for p in pos_by_h)
@@ -224,7 +224,7 @@ async def run_live(account=None) -> dict:
         last_close = float(info.get('last_equity') or 0)
         if last_close <= 0:
             print("  ⚠️ daily loss stop not checked — Alpaca gave no equity for the last close")
-        day_start = capital.working_equity(acct_cfg.name, last_close) if last_close > 0 else working
+        day_start = capital.working_equity(acct_cfg.name, last_close, paper=not real_money) if last_close > 0 else working
         rm = RiskManager(equity=working, day_start_equity=day_start, open_positions=open0,
                          max_concurrent=acct_cfg.max_concurrent)
         print(f"  Equity ${equity:,.0f} | open {open0}/{acct_cfg.max_concurrent} | "
@@ -237,25 +237,29 @@ async def run_live(account=None) -> dict:
         # in market hours, so while the market is shut this is a no-op that retries next run
         # until flat. The agent trades only its mandate but never leaves a holding unmanaged.
         if 'option' not in set(acct_cfg.asset_classes) and mkt:
-            from mcp_client import option_positions as _optpos, close_option as _closeopt
-            legacy = await _optpos(s)
-            if legacy:
-                print(f"  liquidating {len(legacy)} legacy option position(s) (outside "
-                      f"{'+'.join(acct_cfg.asset_classes)} mandate)")
-                for p in legacy:                      # best-effort; off-hours closes are rejected
-                    try:
-                        await _closeopt(s, p.get('symbol'))
-                    except Exception:
-                        pass
-                await asyncio.sleep(2)
-                remaining = {_norm(p.get('symbol')) for p in await _optpos(s)}
-                closed = [p for p in legacy if _norm(p.get('symbol')) not in remaining]
-                exits_n += len(closed)               # count ONLY positions that actually closed
-                for p in closed:
-                    print(f"    closed {p.get('symbol')}")
-                still = len(legacy) - len(closed)
-                if still:
-                    print(f"    {still} option(s) not closed now (market closed?) — retry next run")
+            try:                                      # an error here must not skip the coin sell rules below
+                from mcp_client import option_positions as _optpos, close_option as _closeopt
+                legacy = await _optpos(s)
+                if legacy:
+                    print(f"  liquidating {len(legacy)} legacy option position(s) (outside "
+                          f"{'+'.join(acct_cfg.asset_classes)} mandate)")
+                    for p in legacy:                      # best-effort; off-hours closes are rejected
+                        try:
+                            await _closeopt(s, p.get('symbol'))
+                        except Exception:
+                            pass
+                    await asyncio.sleep(2)
+                    remaining = {_norm(p.get('symbol')) for p in await _optpos(s)}
+                    closed = [p for p in legacy if _norm(p.get('symbol')) not in remaining]
+                    exits_n += len(closed)               # count ONLY positions that actually closed
+                    for p in closed:
+                        print(f"    closed {p.get('symbol')}")
+                    still = len(legacy) - len(closed)
+                    if still:
+                        print(f"    {still} option(s) not closed now (market closed?) — retry next run")
+            except Exception as e:
+                problems.append(f"⚠️ old option clean-up failed: {type(e).__name__}: {str(e)[:120]}")
+                print(f"  {problems[-1]}")
 
         # By stock, not by contract: holding any SPY option counts as holding SPY. Read before the sells, so
         # something sold in this run isn't bought straight back.
@@ -264,7 +268,13 @@ async def run_live(account=None) -> dict:
         for (h, _, ac), pos in zip(handlers, pos_by_h):
             if ac == 'option' and not mkt:
                 continue
-            exits_n += await h.manage_exits(s, pos, rm)
+            try:
+                exits_n += await h.manage_exits(s, pos, rm)
+            except Exception as e:                   # still report what was sold, and buy nothing
+                exits_n += len(getattr(h, 'sold', []))
+                rm.blocked = 'the sell check failed'
+                problems.append(f"⚠️ {ac} sell check failed: {type(e).__name__}: {str(e)[:120]}")
+                print(f"  {problems[-1]}")
 
         # Money put in or taken out since the last close is not a gain or a loss. Read after the sells, so a
         # failure here can't block them.
@@ -290,6 +300,17 @@ async def run_live(account=None) -> dict:
                 rm.spent_today = rm.day_limit
                 print(f"  ⚠️ no new buys: could not read today's spending — {str(e)[:160]}")
 
+        # "Stay in cash" flag, set by flatten. It stops buys only. If it can't be read, assume it is on.
+        async def pause_reason() -> str:
+            try:
+                return 'PAUSED: staying in cash until you run flatten resume' if await is_paused(s) else ''
+            except Exception as e:
+                return f'no buys: could not read the pause flag ({str(e)[:80]})'
+        paused = await pause_reason()
+        if paused:
+            rm.blocked = paused
+            problems.append(paused)
+
         # 2) ranked entries — options gated to market hours; crypto 24/7;
         #    skip any symbol we already hold (one position per symbol — no pyramiding)
         ranked, skipped = _ranked_signals(handlers, acct_cfg.ordering)
@@ -309,7 +330,17 @@ async def run_live(account=None) -> dict:
                 break
             if _norm(sym) in held_syms:         # one position per symbol
                 continue
-            label = await h.scan_and_enter(s, sym, sig, price, rm)
+            paused = await pause_reason()       # again: flatten may have been run since this run started
+            if paused:
+                problems.append(paused)
+                print(f"  no new buys: {paused}")
+                break
+            try:
+                label = await h.scan_and_enter(s, sym, sig, price, rm)
+            except Exception as e:              # one symbol's error must not lose the others or the report
+                problems.append(f"⚠️ {sym}: {type(e).__name__}: {str(e)[:120]}")
+                print(f"  {problems[-1]}")
+                continue
             if label:
                 placed.append(label)
                 held_syms.add(_norm(sym))
@@ -344,6 +375,8 @@ async def run_live(account=None) -> dict:
             parts.append(f"{signals_n} signal(s) ranked but none opened (cap full / risk gate / no contract)")
     if no_data:
         parts.append(no_data)
+    problems = [' '.join(p.split()) for p in problems]      # one line each, or the journal table breaks
+    parts += problems
 
     # tell the user on Discord when the agent actually acted (bought / closed).
     # no-op if DISCORD_WEBHOOK_URL isn't set, so this never breaks a run.
@@ -359,6 +392,7 @@ async def run_live(account=None) -> dict:
             m.append("🔴 Sold: " + "; ".join(sold))
         if exits_n > len(sold):
             m.append(f"🔴 Closed: {exits_n - len(sold)} position(s)")
+        m += problems
         m.append(f"📊 Equity ${equity:,.0f}{ret} · "
                  f"{rm.open_positions}/{acct_cfg.max_concurrent} slots held")
         notify.send("\n".join(m))

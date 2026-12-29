@@ -116,7 +116,9 @@ harvest(){ $PY harvest.py "$@"; }
 # local tax files from Alpaca's records. execute needs --yes and acts on PAPER.
 #   ./run.sh flatten preview b             # read-only: what a full exit realizes + est tax
 #   ./run.sh flatten reconcile b           # refresh the tax ledger (e.g. after an Alpaca-UI "close all")
-#   ./run.sh flatten execute b --yes       # ACTS: sell everything on paper + log the tax
+#   ./run.sh flatten execute b --yes       # ACTS: sell everything on paper + log the tax + pause buying
+#   ./run.sh flatten pause b               # the agent buys nothing (cloud too); sells and stops keep working
+#   ./run.sh flatten resume b              # let the agent buy again
 flatten(){ $PY flatten.py "$@"; }
 
 # profit or loss per strategy label, from Alpaca's records (read-only)
@@ -186,5 +188,5 @@ case "${1:-menu}" in
   flatten)       shift; flatten "$@";;
   strategies)    shift; strategies "$@";;
   menu|"")       menu;;
-  *) echo "usage: ./run.sh [all|status|compare|dashboard|trade [a|b|both]|autopilot [secs]|results|market|scheduler|signals|cashout <facts|preview|execute> [b] [amount]|harvest [b] [amount]|flatten <preview|reconcile|execute> [b] [--yes]|strategies [b]]";;
+  *) echo "usage: ./run.sh [all|status|compare|dashboard|trade [a|b|both]|autopilot [secs]|results|market|scheduler|signals|cashout <facts|preview|execute> [b] [amount]|harvest [b] [amount]|flatten <preview|reconcile|execute|pause|resume> [b] [--yes]|strategies [b]]";;
 esac

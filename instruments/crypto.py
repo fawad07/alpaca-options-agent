@@ -166,21 +166,26 @@ class CryptoSpotHandler(InstrumentHandler):
         accepted = True
         try:
             await buy_crypto(s, symbol, plan['qty'], ST.order_id(label, symbol, sig.get('day')))
-        except BrokerError as e:
+        except Exception as e:
             if 'client_order_id' in str(e).lower():     # Alpaca already has this buy: one per signal day
                 print(f"  {symbol}: {label} already bought this coin on this signal — waiting for a new day")
                 return None
             print(f"  {symbol}: ⚠️ buy not confirmed — {str(e)[:160]}")
-            if not e.maybe_sent:
+            if not getattr(e, 'maybe_sent', True):
                 return None                         # definitely refused: nothing was bought
             accepted = False                        # unsure (timeout): look for the coins below
         rm.count_buy(plan['notional'])              # sent, or maybe sent: it counts either way
         # wait for the buy to fill AND its qty to become available, then stop that qty
-        fqty, held = 0.0, None
+        fqty, held, unread = 0.0, None, None
         for _ in range(8):
             await asyncio.sleep(1.5)
-            held = next((p for p in await self.get_positions(s)
-                         if _norm(p.get('symbol')) == _norm(symbol)), None)
+            try:
+                held = next((p for p in await self.get_positions(s)
+                             if _norm(p.get('symbol')) == _norm(symbol)), None)
+                unread = None
+            except Exception as e:                  # one failed look must not lose the buy or its stop
+                unread = e
+                continue
             if held:
                 fqty = float(held.get('qty_available') or 0)
                 if fqty > 0:
@@ -189,11 +194,14 @@ class CryptoSpotHandler(InstrumentHandler):
             try:
                 await crypto_stop(s, symbol, _sell_qty(held['qty_available']),
                                   plan['stop_price'], plan['stop_limit_price'])
-            except BrokerError as e:
+            except Exception as e:
                 print(f"  {symbol}: ⚠️ NO STOP IN PLACE (retry next run) — {str(e)[:160]}")
         else:
             print(f"  {symbol}: ⚠️ qty not available yet — stop placed next run (ensure-protection)")
         if not accepted and fqty <= 0:
+            if unread:
+                rm.open_positions += 1              # it may exist, so it takes a slot this run
+                raise BrokerError(f'the buy could not be confirmed, check Alpaca ({str(unread)[:80]})')
             return None                             # never showed up — don't claim a buy
         rm.open_positions += 1
         self.labels[_norm(symbol)] = label

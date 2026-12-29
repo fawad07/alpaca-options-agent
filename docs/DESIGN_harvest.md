@@ -328,7 +328,9 @@ withdrawn money so it's never re-traded) and the `withdrawals-B.csv` ledger.
 - ✅ **`flatten` command** → [`flatten.py`](../flatten.py): deliberate sell-all → cash. It checks
   that the live connection is a paper account, confirms each fill, and never books a refused or unfilled
   sale; the ledger is then rebuilt from Alpaca's records (lines tagged `kind='flatten'`). The Alpaca-UI "close all positions" is documented as the real
-  bot-independent kill switch, with `flatten.py reconcile` to refresh the ledger afterwards.
+  bot-independent kill switch, with `flatten.py reconcile` to refresh the ledger afterwards. Flatten first sets a
+  "stay in cash" flag (a watchlist named `RISK-GATE-PAUSED` on the Alpaca account, so the cloud run sees it too).
+  The agent buys nothing until `flatten.py resume`.
 - Config knobs (all in [`config.py`](../config.py)): `HARVEST_CUSHION_PCT=0.30`, `HARVEST_FLOOR=500`,
   `CASHOUT_TAX_RATE=0.24` (federal), `STATE_TAX_RATE=0.06` (→ 30% combined), `HARVEST_DEFAULT_BANK_FRAC`,
   `HARVEST_WALLET_COINS=BTC,ETH,PAXG,LINK`, `HARVEST_MIN_USEFUL`, `HARVEST_WALLET_FEE_PCT` (wash-sale is off for crypto).
