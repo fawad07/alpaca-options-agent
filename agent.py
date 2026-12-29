@@ -201,7 +201,10 @@ async def run_live(account=None) -> dict:
                 'summary': 'EMERGENCY STOP is on: nothing bought or sold; stop orders at Alpaca still work'}
     limits = LG.limits() if acct_cfg.live else None      # read before connecting: a bad value stops the run
     handlers = _handlers(acct_cfg)
-    mode = 'REAL MONEY' if LG.use_real_money(acct_cfg) else 'LIVE_PAPER'
+    # Asked once, before connecting: it raises if the emergency stop is on, and a stop added during the run must
+    # not lose the report of trades already made.
+    real_money = LG.use_real_money(acct_cfg)
+    mode = 'REAL MONEY' if real_money else 'LIVE_PAPER'
     print(f"\n=== Agent run @ {datetime.now():%Y-%m-%d %H:%M}  [{mode} · account {acct_cfg.name}] ===")
     placed, exits_n = [], 0
     async with mcp_session(acct_cfg) as s:
@@ -348,7 +351,7 @@ async def run_live(account=None) -> dict:
         import notify
         # C's percentage waits until its real starting amount is recorded (docs/ACCOUNT_C.md).
         ret = '' if acct_cfg.live and not capital.recorded(acct_cfg.name) else \
-            f" · {capital.true_return(acct_cfg.name, equity, paper=not LG.use_real_money(acct_cfg)) * 100:+.2f}%"
+            f" · {capital.true_return(acct_cfg.name, equity, paper=not real_money) * 100:+.2f}%"
         m = [f"🛡️ **Risk Gate · Account {acct_cfg.name}** ({'+'.join(acct_cfg.asset_classes)})"]
         if placed:
             m.append("🟢 Bought: " + "; ".join(placed))

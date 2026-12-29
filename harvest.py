@@ -127,11 +127,11 @@ async def _inputs(acct, year=None) -> dict:
     f = await cashout.facts(acct)
     synced = await fills.sync(acct)          # tax owed must come from Alpaca's current records
     ts = LG.tax_summary(acct.name, year)
-    # On paper, withdrawn cash stays in the account, so take it off here or it could be approved again.
-    # Real withdrawals have already left.
+    # On paper, withdrawn cash stays in the account, so take it off equity or it could be approved again.
+    # cashout.facts has already taken it off free cash. Real withdrawals have already left.
     gone = f['withdrawn'] if f['paper'] else 0.0
     return {'equity': f['equity'] - gone, 'basis': LG.basis(acct.name),
-            'free_cash': f['free_cash'] - gone, 'positions': f['positions'],
+            'free_cash': f['free_cash'], 'positions': f['positions'],
             'tax_owed': LG.unpaid_tax(acct.name, year), 'tax_summary': ts, 'facts': f,
             'ledger_notes': fills.notes(synced)}
 

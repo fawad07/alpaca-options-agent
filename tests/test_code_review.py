@@ -151,6 +151,54 @@ class DiscordReturn(Case):
         self.assertIn('+10.00%', self.message(900, C, **ALL_ON))        # real money: it did
 
 
+class StopAddedDuringARun(Case):
+    def test_finished_trades_are_still_reported(self):
+        """The emergency stop appears just after C buys, with real money on and C's starting amount recorded."""
+        capital.save_state({'C': {'contributed': 1000.0, 'withdrawn': 0.0}})
+        kill = live_gate.Path(self.tmp.name) / 'KILL_LIVE_C'
+
+        class StopAfterBuy(Broker):
+            async def call_tool(self, tool, args):
+                out = await super().call_tool(tool, args)
+                if tool == 'place_crypto_order' and args['side'] == 'buy':
+                    kill.write_text('stop')
+                return out
+        with env(**ALL_ON), mock.patch.object(live_gate, 'KILL_FILE', kill):
+            r = self.go(StopAfterBuy(equity=1050, last_equity=1050, number='9'), {'ETH/USD': ('UNCLEAR',)}, a=C)
+            self.assertTrue(kill.exists())
+        self.assertIn('BOUGHT', r['summary']); self.assertEqual(r['new_trades'], 1)
+        m = next(m for m in self.sent if 'Bought' in m); self.assertIn('+5.00%', m)
+
+
+class CashOutTwice(Base):
+    """The fake account has $1,000 equity, $100 of it cash."""
+    def setUp(self):
+        super().setUp()
+        self.broker.positions = [pos('BTC/USD', 9, 100, 90)]; self.broker.prices = {'BTC/USD': 100}
+
+    def test_withdrawn_cash_is_not_free_cash_any_more(self):
+        self.assertEqual(run(cashout.facts(ACCT))['free_cash'], 100)
+        self.assertTrue(run(cashout.execute(ACCT, 60))['executed'])
+        self.assertEqual(run(cashout.facts(ACCT))['free_cash'], 40)
+        p = run(cashout.preview(ACCT, 100))                                     # used to say "covered by cash"
+        self.assertEqual((p['sold'], p['shortfall'], p['sell_plan'][0]['sell_value'], p['free_cash_after']), (True, 60, 60, 0))
+
+    def test_cannot_withdraw_more_than_is_left(self):
+        capital.save_state({'B': {'withdrawn': 950.0}})
+        self.assertNotIn('error', run(cashout.preview(ACCT, 50)))
+        r = run(cashout.execute(ACCT, 51)); self.assertIn('$50.00', r['error'])
+        self.assertEqual((capital.withdrawn('B'), self.broker.orders), (950, {}))
+
+    def test_free_cash_is_never_below_zero(self):
+        capital.save_state({'B': {'withdrawn': 300.0}})
+        self.assertEqual(run(cashout.facts(ACCT))['free_cash'], 0)
+
+    def test_real_withdrawals_are_not_subtracted_again(self):
+        capital.save_state({'C': {'withdrawn': 60.0}})
+        with env(**ALL_ON):
+            self.assertEqual(run(cashout.facts(C))['free_cash'], 100)
+
+
 class Loop(unittest.TestCase):
     def test_one_failed_pass_does_not_end_the_loop(self):
         class Stop(BaseException): pass

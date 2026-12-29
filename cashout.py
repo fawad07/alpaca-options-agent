@@ -42,7 +42,6 @@ async def facts(acct) -> dict:
         a = await acct_info(s)
         pos = await all_positions(s)              # shares too: an exercised option leaves some behind
     equity = float(a.get('equity', 0) or 0)
-    free_cash = float(a.get('cash', 0) or 0)      # withdraw-able without selling anything
     positions = []
     for p in pos:
         mv = float(p.get('market_value', 0) or 0)
@@ -59,6 +58,9 @@ async def facts(acct) -> dict:
     profit = working - capital.contributed(acct.name)
     realized_est = profit - unrealized
     paper = not live_gate.use_real_money(acct)
+    # Withdraw-able without selling anything. On paper, withdrawn cash stays in the account, so take it off here
+    # or it could be withdrawn again. Real withdrawals have already left.
+    free_cash = max(0.0, float(a.get('cash', 0) or 0) - (w if paper else 0.0))
     return {
         'account': acct.name, 'paper': paper, 'equity': equity, 'free_cash': free_cash,
         'positions': positions, 'position_value': pos_value, 'unrealized': unrealized,
@@ -111,9 +113,9 @@ async def preview(acct, amount: float, rate: float | None = None) -> dict:
     if amount <= 0:
         out['error'] = 'Enter an amount greater than $0.'
         return out
-    if amount > f['equity'] + 1e-6:
-        out['error'] = (f"${amount:,.2f} is more than the account holds "
-                        f"(equity ${f['equity']:,.2f}).")
+    if amount > f['working_equity'] + 1e-6:      # equity still includes what was withdrawn earlier
+        out['error'] = (f"${amount:,.2f} is more than the account has left "
+                        f"(${max(0.0, f['working_equity']):,.2f} after earlier withdrawals).")
         return out
 
     if amount <= f['free_cash'] + 1e-6:
