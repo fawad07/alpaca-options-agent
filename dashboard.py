@@ -119,10 +119,11 @@ async def _fetch_b():
     async with mcp_session(ACCOUNT_B) as s:
         a = await account(s)
         pos = await option_positions(s) + await crypto_positions(s)
-    eq, start = _f(a.get('equity')), C.ACCOUNT_START
+    # B's own starting amount (its value when it became crypto-only), the same one Discord uses
+    eq, start = _f(a.get('equity')), capital.contributed('B')
     w = capital.withdrawn('B')
     working = eq - w
-    nums = {'equity': eq, 'cash': _f(a.get('cash')),
+    nums = {'equity': eq, 'cash': _f(a.get('cash')), 'start': start,
             'pl': eq - start, 'pl_pct': (eq - start) / start * 100 if start else 0,
             'withdrawn': w, 'working': working,
             'true_return_pct': capital.true_return('B', eq) * 100,
@@ -156,7 +157,7 @@ def build_status() -> dict:
             eq, start = _f(acct.get('equity')), C.ACCOUNT_START
             data['connected'] = True
             data['account'] = {
-                'equity': eq, 'cash': _f(acct.get('cash')),
+                'start': start, 'equity': eq, 'cash': _f(acct.get('cash')),
                 'buying_power': _f(acct.get('buying_power')),
                 'options_bp': _f(acct.get('options_buying_power')),
                 'pl': eq - start, 'pl_pct': (eq - start) / start * 100 if start else 0}
