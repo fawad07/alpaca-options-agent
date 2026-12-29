@@ -482,6 +482,28 @@ class DashboardStart(Base):
         self.assertEqual((b['start'], b['pl'], b['pl_pct'], b['true_return_pct']), (800, 200, 25, 25))
 
 
+class CompareStart(Base):
+    def test_b_and_its_history_are_measured_from_its_own_start(self):
+        import compare
+        capital.save_state({'B': {'contributed': 800.0}, 'A': {'contributed': 1250.0}})     # both fake accounts hold $1,000
+        os.mkdir(os.path.join(self.tmp.name, 'research'))
+        rows = 'date,equity,total_pct,closed_trades,open_positions\n2026-09-12,900,-0.56,4,4\n2026-12-28,1200,-0.34,33,1\n'
+        with open(os.path.join(self.tmp.name, 'research', 'stats_history-B.csv'), 'w') as f:
+            f.write(rows)
+
+        @contextlib.asynccontextmanager
+        async def session(_=None):
+            yield self.broker
+        text = io.StringIO()
+        with mock.patch.object(compare, 'mcp_session', session), mock.patch.object(compare, '__file__', os.path.join(self.tmp.name, 'x.py')), \
+                contextlib.redirect_stdout(text):
+            run(compare.main())
+        out = text.getvalue()
+        self.assertRegex(out, r'measured from +\$1,250 +\$800'); self.assertRegex(out, r'total return +-20.00% +\+25.00%')
+        self.assertRegex(out, r'2026-12-28 +\$1,200 +\+50.00%')
+        self.assertNotIn('2026-09-12', out)                                     # before B's starting amount was set
+
+
 class HarvestGate(Base):
     """The fake account has $1,000 equity and $100 cash."""
     def setUp(self):
