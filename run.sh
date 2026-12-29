@@ -109,6 +109,7 @@ cashout(){ $PY cashout.py "$@"; }
 # harvest safety gate (never trades): max-safe-harvest + per-check status for an amount.
 #   ./run.sh harvest b          # snapshot (max safe now)
 #   ./run.sh harvest b 2500     # gate a proposed $2,500 harvest
+#   ./run.sh harvest b paid 2026 1200   # record tax paid for a year, so its reserve shrinks
 harvest(){ $PY harvest.py "$@"; }
 
 # emergency full-exit (flatten) rehearsal. preview/reconcile never trade, but they do refresh the

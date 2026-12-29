@@ -332,7 +332,7 @@ class Safety(Base):
                     destinations.register('B', coin, 'wallet', coin)
 
     def test_tax_files_are_git_ignored(self):
-        names = [f'{n}-C.csv' for n in ('deposits', 'lots', 'disposals', 'harvests', 'order-kinds')]
+        names = [f'{n}-C.csv' for n in ('deposits', 'lots', 'disposals', 'harvests', 'order-kinds', 'taxpaid')]
         names += ['destinations-C.json', 'form8949-C-2026.csv']
         out = subprocess.run(['git', 'check-ignore', *names], cwd=ROOT, capture_output=True, text=True)
         self.assertEqual(out.stdout.split(), names)

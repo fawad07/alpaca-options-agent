@@ -1,0 +1,241 @@
+"""One group of tests per problem found in the 2026-12-29 code review.
+Fake broker and fake prices only: no network, no trades, no Discord."""
+import asyncio, contextlib, datetime as dt, io, json, os, sys, unittest
+from unittest import mock
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import test_strategies as TS
+from test_account_c import C, ALL_ON, env
+from test_tax_ledger import ACCT, Base, fill, pos
+import accounts, agent, capital, cashout, destinations, flatten, harvest, ledger as LG, live_gate, mcp_client as M
+
+run, A = asyncio.run, accounts.ACCOUNT_A
+TODAY, LAST_CLOSE = TS.YESTERDAY + dt.timedelta(days=1), TS.YESTERDAY
+
+
+def moved(kind, amount, day=TODAY, **kw):
+    return {'id': f'{kind}{amount}{day}', 'activity_type': kind, 'date': f'{day}', 'net_amount': str(amount), 'status': 'executed', **kw}
+
+
+def stock(sym='SPY', qty=100, price=735.0, entry=774.76):
+    return {**pos(sym, qty, price, entry), 'asset_class': 'us_equity'}
+
+
+def option(sym, qty=1, plpc=0.0):
+    return {**pos(sym, qty, 10, 10), 'asset_class': 'us_option', 'unrealized_plpc': str(plpc)}
+
+
+class Broker(TS.Broker):
+    def __init__(self, clock=True, transfers=(), number='PA1', **kw):
+        super().__init__(**kw)
+        self.clock, self.transfers, self.number, self.args = clock, transfers, number, []
+
+    async def call_tool(self, tool, args):
+        self.args.append((tool, args))
+        if tool == 'get_clock':
+            return self._err('HTTP error 500') if self.clock is None else self._ok({'is_open': self.clock})
+        if tool == 'get_account_info':
+            return self._ok({'account_number': self.number, 'equity': self.eq[0], 'last_equity': self.eq[1], 'cash': '100',
+                             'balance_asof': f'{LAST_CLOSE}'})
+        if tool == 'get_account_activities' and 'CSD' in args['activity_types']:
+            return self._err('HTTP error 500') if self.transfers is None else self._ok({'result': list(self.transfers)})
+        return await super().call_tool(tool, args)
+
+
+class Case(Base):
+    def go(self, broker, wants=None, **kw):
+        return TS.Agent.go(self, broker, wants, **kw)
+
+    def options(self, broker, symbols=('SPY', 'QQQ', 'MSFT')):
+        """A live run of Account A with a buy signal on each symbol. Returns (result, symbols it tried to buy)."""
+        from instruments.options import OptionsHandler
+        h, tried = OptionsHandler(), []
+
+        async def enter(s, sym, sig, price, rm):
+            tried.append(sym); rm.open_positions += 1
+            return f'1x {sym}'
+        h.scan_and_enter = enter
+        ranked = [(.9, h, 'option', s, {'direction': 'bear'}, 500.0) for s in symbols]
+        with mock.patch('agent._handlers', return_value=[(h, symbols, 'option')]), \
+                mock.patch('agent._ranked_signals', return_value=(ranked, [])):
+            return self.go(broker, a=A), tried
+
+
+class OnePositionPerSymbol(Case):
+    def test_a_held_option_blocks_another_on_the_same_stock(self):
+        b = Broker(positions=[option('SPY270122P00730000', 3), option('QQQ270115P00675000')])
+        self.assertEqual(self.options(b)[1], ['MSFT'])
+
+    def test_an_option_sold_this_run_is_not_bought_again_in_the_same_run(self):
+        b = Broker(positions=[option('SPY270122P00730000', plpc=-.6)], prices={'SPY270122P00730000': 4})
+        r, tried = self.options(b, ('SPY', 'MSFT'))
+        self.assertEqual((r['exits'], tried), (1, ['MSFT']))
+
+    def test_names_that_only_look_alike_do_not_block(self):
+        self.assertEqual(self.options(Broker(positions=[option('SPYG270122P00073000')]), ('SPY',))[1], ['SPY'])
+
+    def test_underlying(self):
+        for sym, want in (('SPY270122P00730000', 'SPY'), ('BRKB270115C00500000', 'BRKB'), ('ETH/USD', 'ETHUSD'), ('SPY', 'SPY')):
+            self.assertEqual(M.underlying(sym), want)
+
+
+class MarketHours(Case):
+    def at(self, broker, when):
+        """agent's time-of-day check would say `when`; Alpaca's clock says broker.clock."""
+        class Clock(dt.datetime):
+            @classmethod
+            def now(cls, tz=None): return when.replace(tzinfo=tz)
+        with mock.patch('agent.datetime', Clock):
+            return self.options(broker, ('SPY',))
+    CHRISTMAS, SUNDAY = dt.datetime(2026, 12, 25, 11, 0), dt.datetime(2026, 12, 27, 11, 0)
+
+    def test_holiday_does_nothing_and_says_closed(self):
+        b = Broker(clock=False, positions=[option('QQQ270115P00675000', plpc=-.6)])
+        r, tried = self.at(b, self.CHRISTMAS)
+        self.assertEqual((tried, r['exits'], r['market']), ([], 0, 'closed'))
+        self.assertNotIn('close_position', b.calls); self.assertIn('market closed', r['summary'])
+
+    def test_alpacas_clock_wins_when_it_says_open(self):
+        r, tried = self.at(Broker(clock=True), self.SUNDAY)
+        self.assertEqual((tried, r['market']), (['SPY'], 'open'))
+
+    def test_if_the_clock_cannot_be_read_the_time_check_is_used_and_reported(self):
+        self.assertEqual(self.at(Broker(clock=None), self.SUNDAY)[1], []); self.assertIn("Alpaca's clock", self.out)
+        self.assertEqual(self.at(Broker(clock=None), dt.datetime(2026, 12, 29, 11, 0))[1], ['SPY'])
+
+    def test_crypto_still_trades_when_the_stock_market_is_closed(self):
+        self.assertEqual(self.go(Broker(clock=False), {'ETH/USD': ('UNCLEAR',)})['new_trades'], 1)
+
+
+class DailyLossAndTransfers(Case):
+    WANT = {'ETH/USD': ('UNCLEAR',)}
+
+    def buys(self, equity, last, transfers, a=None, **kw):
+        with env():
+            return self.go(Broker(equity=equity, last_equity=last, transfers=transfers, **kw), self.WANT, a=a or TS.acct())['new_trades']
+
+    def test_a_deposit_does_not_hide_a_loss(self):
+        self.assertEqual(self.buys(1000, 1000, [moved('CSD', 100)]), 0)         # really down about 9%
+        self.assertIn('daily loss limit hit (-9.1%)', self.out)
+
+    def test_a_withdrawal_is_not_a_loss(self):
+        for row in (moved('CSW', -100), moved('CSW', 100), moved('JNLC', -100)):
+            self.assertEqual(self.buys(900, 1000, [row]), 1, row)
+
+    def test_only_transfers_after_the_last_close_count(self):
+        self.assertEqual(self.buys(1000, 1000, [moved('CSD', 100, LAST_CLOSE)]), 1)
+        self.assertEqual(self.buys(1000, 1000, [moved('CSD', 100, status='canceled')]), 1)
+
+    def test_unreadable_transfers_stop_c_buying_but_not_b(self):
+        self.assertEqual(self.buys(1000, 1000, None), 1); self.assertIn('deposits and withdrawals', self.out)
+        self.assertEqual(self.buys(1000, 1000, None, a=C), 0); self.assertIn('no new buys', self.out)
+        self.assertEqual(self.buys(1000, 1000, [], a=C), 1)
+
+
+class DiscordReturn(Case):
+    def message(self, equity, a=None, **kw):
+        with env(**kw):
+            self.go(Broker(equity=equity, last_equity=equity, number='PA1' if not kw else '9'), {'ETH/USD': ('UNCLEAR',)}, a=a or TS.acct())
+        return next(m for m in self.sent if 'Equity' in m)
+
+    def test_uses_the_accounts_own_starting_amount(self):
+        capital.save_state({'B': {'contributed': 104312.26, 'withdrawn': 0.0}, 'C': {'contributed': 1000.0, 'withdrawn': 0.0}})
+        self.assertIn('-2.22%', self.message(102000)); self.assertIn('+5.00%', self.message(1050, C))
+
+    def test_c_shows_no_percentage_until_its_amount_is_recorded(self):
+        m = self.message(1000, C); self.assertNotIn('%', m); self.assertIn('$1,000', m)
+
+    def test_withdrawn_cash_is_counted_once(self):
+        capital.save_state({n: {'contributed': 1000.0, 'withdrawn': 200.0} for n in 'BC'})
+        self.assertIn('+10.00%', self.message(1100))                    # paper: the $200 never left the account
+        self.assertIn('+10.00%', self.message(900, C, **ALL_ON))        # real money: it did
+
+
+class Loop(unittest.TestCase):
+    def test_one_failed_pass_does_not_end_the_loop(self):
+        class Stop(BaseException): pass
+        out = io.StringIO()
+        with mock.patch('agent.run_once', side_effect=[ConnectionError('no network'), {}, Stop()]) as once, \
+                mock.patch('agent.time.sleep') as sleep, contextlib.redirect_stdout(out), contextlib.redirect_stderr(out), self.assertRaises(Stop):
+            agent.loop(900)
+        self.assertEqual((once.call_count, sleep.call_count), (3, 2)); self.assertIn('no network', out.getvalue())
+
+
+class FlattenStock(Base):
+    def test_shares_are_sold_too(self):
+        self.broker.positions = [stock(), pos('BTC/USD', 1, 100, 90)]; self.broker.prices = {'SPY': 735, 'BTC/USD': 100}
+        out = run(flatten.execute(ACCT, fee_wait=0))
+        self.assertEqual(({x['symbol'] for x in out['sold']}, out['complete']), ({'SPY', 'BTC/USD'}, True))
+        self.assertTrue(any('SPY' in n and 'crypto only' in n for n in out['notes']), out['notes'])
+
+    def test_unsold_shares_are_not_called_complete(self):
+        self.broker.positions = [stock()]; self.broker.refuse = {'SPY'}
+        out = run(flatten.execute(ACCT, fee_wait=0))
+        self.assertFalse(out['complete']); self.assertIn('SPY NOT sold', out['failed'][0])
+
+    def test_preview_lists_shares(self):
+        self.broker.positions = [stock()]
+        p = run(flatten.preview(ACCT))
+        self.assertEqual([(l['symbol'], l['proceeds'], l['realized']) for l in p['legs']], [('SPY', 73500.0, -3976.0)])
+
+
+class HarvestGate(Base):
+    """The fake account has $1,000 equity and $100 cash."""
+    def setUp(self):
+        super().setUp()
+        LG.record_deposit('B', 100)
+        for p in (mock.patch.object(harvest.C, 'HARVEST_FLOOR', 0), mock.patch('destinations._DIR', self.tmp.name)):
+            p.start(); self.addCleanup(p.stop)
+
+    def max_safe(self, a=ACCT, **kw):
+        with env(**kw):
+            return run(harvest.gate(a, 0))['max_safe_harvest']
+
+    def test_money_already_withdrawn_cannot_be_approved_again(self):
+        self.assertEqual(self.max_safe(), 100)
+        run(cashout.execute(ACCT, 60)); self.assertEqual(self.max_safe(), 40)
+        run(cashout.execute(ACCT, 40)); self.assertEqual(self.max_safe(), 0)
+
+    def test_real_money_that_left_is_not_subtracted_twice(self):
+        capital.save_state({'C': {'withdrawn': 60.0}}); LG.record_deposit('C', 100)
+        self.assertEqual(self.max_safe(C, **ALL_ON), 100)
+        self.assertEqual(self.max_safe(C), 40)                                  # C rehearsing on paper
+
+    def test_a_recorded_plan_keeps_the_real_equity(self):
+        capital.save_state({'B': {'withdrawn': 60.0}}); destinations.register('B', 'bank', 'bank')
+        self.assertEqual(run(destinations.plan_live(ACCT, 10))['equity_before'], 1000)
+
+    def gains(self):
+        """$100 of profit in each of 2025 and 2026: about $30 of estimated tax each."""
+        for y in (2025, 2026):
+            self.broker.fills += [fill(f'b{y}', 'buy', 1, 100, f'{y}-03-01T15:00:00Z'), fill(f's{y}', 'sell', 1, 200, f'{y}-04-01T15:00:00Z')]
+
+    def on(self, year):
+        return mock.patch('ledger._now_et', return_value=dt.datetime(year, 1, 1, 9, tzinfo=LG._ET))
+
+    def test_last_years_tax_stays_reserved_until_recorded_as_paid(self):
+        self.gains()
+        with self.on(2027):
+            self.assertEqual(self.max_safe(), 40)
+            LG.record_tax_paid('B', 2025, 30); self.assertEqual(self.max_safe(), 70)
+            LG.record_tax_paid('B', 2026, 10); self.assertEqual(self.max_safe(), 80)
+
+    def test_paying_too_much_for_one_year_does_not_cover_another(self):
+        self.gains()
+        with self.on(2026):
+            LG.record_tax_paid('B', 2025, 500); self.assertEqual(LG.unpaid_tax('B') if self.max_safe() else None, 30)
+
+    def test_bad_tax_payments_are_refused(self):
+        for year, amount in ((2026, 0), (2026, -5), (2026, float('nan')), (26, 100), (2999, 100)):
+            with self.subTest(year=year, amount=amount), self.assertRaises(ValueError):
+                LG.record_tax_paid('B', year, amount)
+
+    def test_command_line(self):
+        out = io.StringIO()
+        with mock.patch.object(sys, 'argv', ['harvest.py', 'b', 'paid', '2026', '12.50']), contextlib.redirect_stdout(out):
+            harvest.main()
+        self.assertEqual(LG.tax_paid('B', 2026), 12.5); self.assertIn('12.50', out.getvalue()); self.assertEqual(self.broker.calls, [])
+
+
+if __name__ == '__main__':
+    unittest.main()

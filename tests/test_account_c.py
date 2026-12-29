@@ -36,7 +36,7 @@ class Broker(TS.Broker):
         if tool == 'get_orders' and args['status'] == 'all':
             return self._err('HTTP error 500') if self.fail_orders else self._ok({'result': self.today})
         if tool == 'get_account_info':
-            return self._ok({'account_number': self.number, 'equity': self.eq[0], 'last_equity': self.eq[1]})
+            return self._ok({'account_number': self.number, 'equity': self.eq[0], 'last_equity': self.eq[1], 'balance_asof': str(TS.YESTERDAY)})
         if tool == 'place_crypto_order' and args['side'] == 'buy' and self.buy_error:
             self.calls.append('buy tried')
             return self._err(self.buy_error)

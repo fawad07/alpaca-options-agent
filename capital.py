@@ -66,12 +66,19 @@ def working_equity(name: str, actual_equity: float) -> float:
     return max(0.0, float(actual_equity) - withdrawn(name))
 
 
-def true_return(name: str, actual_equity: float) -> float:
-    """(equity + withdrawn − contributed) / contributed — the honest lifetime scorecard
-    that stays correct once money moves in or out. Returns a fraction (×100 for %)."""
+def recorded(name: str) -> bool:
+    """Has this account's own starting amount been written down?"""
+    return bool((load_state().get(name) or {}).get('contributed'))
+
+
+def true_return(name: str, actual_equity: float, paper: bool = True) -> float:
+    """Lifetime return as a fraction (×100 for %), correct once money moves in or out.
+    Real money: (equity + withdrawn − contributed) / contributed. On paper the withdrawn cash never left the
+    account, so equity still includes it and it must not be added again."""
     st = _acct(load_state(), name)
     contrib = float(st['contributed']) or float(C.ACCOUNT_START)
-    return (float(actual_equity) + float(st['withdrawn']) - contrib) / contrib
+    gone = 0.0 if paper else float(st['withdrawn'])
+    return (float(actual_equity) + gone - contrib) / contrib
 
 
 # ── ledger ───────────────────────────────────────────────────────────────────

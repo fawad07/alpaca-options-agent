@@ -33,7 +33,8 @@ class Account:
     live: bool = False                # True only for the real-money account (C); see live_gate.py
 
 
-# Account A — pinned to V1 behavior (do not change): options only, cap 5, 7 symbols.
+# Account A — pinned to V1 behavior (do not change): options only, cap 5, 7 symbols. One exception, 2026-12-29:
+# agent.py's one-position-per-symbol rule now really works for options, so A no longer piles into SPY and QQQ.
 ACCOUNT_A = Account(
     name='A',
     api_key=C.ALPACA_API_KEY,

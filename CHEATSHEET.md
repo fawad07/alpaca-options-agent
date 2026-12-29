@@ -108,6 +108,7 @@ Only `flatten execute` trades (on paper); nothing here ever moves real money. Ta
 
 ```bash
 ./run.sh harvest b              # never trades: MAX SAFE HARVEST now (profit-only/cushion/floor/tax checks)
+./run.sh harvest b paid 2026 1200  # write down tax you paid for a year; until then the gate keeps that cash back
 ./run.sh harvest b 2500         # never trades: would a $2,500 harvest pass every safety check?
 
 ./run.sh flatten preview b      # never trades: what selling EVERYTHING would realize + estimated tax

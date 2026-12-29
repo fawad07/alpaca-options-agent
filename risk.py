@@ -17,6 +17,7 @@ class RiskManager:
     buy_limit: float | None = None
     day_limit: float | None = None
     spent_today: float = 0.0
+    blocked: str = ''               # a reason to buy nothing more this run
 
     def __init__(self, equity: float, day_start_equity: float, open_positions: int,
                  max_concurrent: int | None = None):
@@ -90,7 +91,7 @@ class RiskManager:
 
     # ── one call that checks the portfolio gates ─────────────
     def can_open_new(self) -> tuple[bool, str]:
-        for ok, why in (self.daily_loss_ok(), self.capacity_ok()):
+        for ok, why in ((not self.blocked, self.blocked), self.daily_loss_ok(), self.capacity_ok()):
             if not ok:
                 return False, why
         return True, ''
