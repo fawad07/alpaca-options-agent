@@ -96,6 +96,18 @@ async def _clear_orders(s, ours: set, tries: int = 8) -> None:
     raise BrokerError(f"{len(left)} order(s) still open: {', '.join(str(o.get('symbol')) for o in left)}")
 
 
+async def _still_held(s, symbol: str, looks: int = 6) -> bool:
+    """Alpaca's list can lag behind a sale, so look a few times before saying a coin is still there."""
+    for _ in range(looks):
+        await asyncio.sleep(2)
+        try:
+            if symbol not in [p['symbol'] for p in await cashout.positions(s)]:
+                return False
+        except Exception:
+            pass                                        # can't tell: assume it is still held
+    return True
+
+
 async def execute(acct, fill_timeout: float = 30.0, fee_wait: float = 3.0, rounds: int = 4) -> dict:
     """Sell EVERY position on PAPER. Caller must have confirmed (--yes). Pauses the agent's buying, then cancels
     orders and sells what is held, and looks again until nothing is left (a buy may fill in the middle). Then
@@ -138,6 +150,8 @@ async def execute(acct, fill_timeout: float = 30.0, fee_wait: float = 3.0, round
                     oid = await submit_close(s, to_pair(p['symbol']) if p['is_crypto'] else p['symbol'])
                     submitted.append((p, oid)); ours.add(oid)
                 except Exception as e:
+                    if p['symbol'] in [x['symbol'] for x in sold] and not await _still_held(s, p['symbol']):
+                        continue                        # already sold; the list was out of date
                     skip.add(p['symbol'])
                     if abs(p['market_value']) < _DUST:
                         dust.append(p['symbol'])
@@ -150,6 +164,8 @@ async def execute(acct, fill_timeout: float = 30.0, fee_wait: float = 3.0, round
                     sold.append({'symbol': p['symbol'], 'order_id': oid, 'qty': o.get('filled_qty'),
                                  'price': o.get('filled_avg_price')})
                 except Exception as e:
+                    if p['symbol'] in [x['symbol'] for x in sold] and not await _still_held(s, p['symbol']):
+                        continue
                     skip.add(p['symbol'])
                     failed.append(f"{p['symbol']} sale NOT confirmed: {str(e)[:200]}")
             await asyncio.sleep(1)                      # let Alpaca's position list catch up

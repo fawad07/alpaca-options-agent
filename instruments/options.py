@@ -11,7 +11,7 @@ import datetime as dt
 import config as C
 from instruments.base import InstrumentHandler
 from mcp_client import (option_positions, find_atm_contract, option_premium,
-                        buy_option, close_option, BrokerError)
+                        buy_option, BrokerError)
 
 
 def _dte(expiration_date: str) -> int:
@@ -47,11 +47,8 @@ class OptionsHandler(InstrumentHandler):
         return await option_positions(s)
 
     async def _close(self, s, sym, rm) -> int:
-        """Close one position; 1 if Alpaca accepted it, 0 (reported) if it was refused."""
-        try:
-            await close_option(s, sym)
-        except BrokerError as e:
-            print(f"  {sym}: ⚠️ close refused — {str(e)[:160]}")
+        """Close one position; 1 if it was really sold, 0 (reported) if not."""
+        if not await self.sell(s, sym):
             return 0
         rm.open_positions -= 1
         return 1

@@ -22,7 +22,7 @@ class Market(FakeBroker):
 
     async def call_tool(self, tool, args):
         if tool == 'get_orders':
-            return self._ok({'result': [{'symbol': o['symbol'], 'type': o['type'], 'side': o['side']}
+            return self._ok({'result': [{'symbol': o['symbol'], 'type': o['type'], 'side': o['side'], 'qty': o['qty']}
                                         for o in self.placed if o['type'] == 'stop_limit']})
         if tool == 'place_crypto_order':
             self.placed.append(args)

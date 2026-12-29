@@ -504,6 +504,133 @@ class CompareStart(Base):
         self.assertNotIn('2026-09-12', out)                                     # before B's starting amount was set
 
 
+def stop(sym, qty, **kw):
+    return {'id': f'{sym}{qty}', 'symbol': sym, 'side': 'sell', 'type': 'stop_limit', 'qty': str(qty), **kw}
+
+
+class NoStops(Broker):
+    """Refuses every stop order."""
+    async def call_tool(self, tool, args):
+        if tool == 'place_crypto_order' and args['side'] == 'sell':
+            return self._err('HTTP error 403: stop refused')
+        return await super().call_tool(tool, args)
+
+
+class HonestReports(Case):
+    """The journal and Discord must say when a sale or a stop didn't happen, even if nothing else did."""
+    def setUp(self):
+        super().setUp()
+        p = mock.patch('instruments.base.FILL_WAIT', 0); p.start(); self.addCleanup(p.stop)
+
+    def told(self, r, *words):
+        for where in (r['summary'], ' '.join(self.sent)):
+            for w in words:
+                self.assertIn(w, where)
+
+    def test_a_refused_coin_sale_is_reported(self):
+        b = Broker(positions=[TS.held('BTCUSD', -.2)], refuse={'BTCUSD'})
+        r = self.go(b); self.told(r, 'BTCUSD', 'NOT sold'); self.assertEqual(r['exits'], 0); self.assertNotIn('SOLD BTC', r['summary'])
+        self.assertEqual([o['qty'] for o in b.stops], ['10.000000000'])         # protected again
+
+    def test_a_refused_option_sale_is_reported(self):
+        sym = 'SPY270122P00730000'
+        r, _ = self.options(Broker(positions=[option(sym, plpc=-.9)], refuse={sym}), ())
+        self.told(r, sym, 'NOT sold'); self.assertEqual((r['exits'], r['open_positions']), (0, 1))
+
+    def test_a_coin_without_a_stop_is_reported(self):
+        self.told(self.go(NoStops(positions=[TS.held('BTCUSD')])), 'BTCUSD', 'NO STOP')
+        self.told(self.go(NoStops(), {'ETH/USD': ('UNCLEAR',)}), 'ETH/USD', 'NO STOP', 'UNCLEAR')     # right after a buy
+        self.told(self.go(Broker(positions=[{**TS.held('BTCUSD'), 'qty_available': '0'}])), 'BTCUSD', 'NO STOP')
+
+    def test_a_sale_is_only_sold_once_it_fills(self):
+        r = self.go(Broker(positions=[TS.held('BTCUSD', -.2)], never_fill={'BTCUSD'}))
+        self.told(r, 'BTCUSD', 'NOT confirmed'); self.assertNotIn('SOLD BTC', r['summary']); self.assertEqual((r['exits'], r['open_positions']), (0, 1))
+        sym = 'SPY270122P00730000'
+        r, _ = self.options(Broker(positions=[option(sym, plpc=-.9)], never_fill={sym}), ())
+        self.told(r, sym, 'NOT confirmed'); self.assertEqual(r['exits'], 0)
+
+    def test_nothing_wrong_and_nothing_done_sends_no_message(self):
+        b = Broker(positions=[TS.held('BTCUSD')]); b.stops = [stop('BTC/USD', 10)]
+        alarms = lambda: [m for m in self.sent if 'market type' not in m]
+        self.go(b); self.assertEqual(alarms(), [])
+        b.watchlists = [{'id': 'w', 'name': M.PAUSE_LIST}]                      # a pause you chose is not a problem
+        self.assertIn('PAUSED', self.go(b)['summary']); self.assertEqual(alarms(), [])
+
+    def test_a_sold_coin_still_in_the_list_gets_no_stop_and_no_alarm(self):
+        class Lagging(Broker):
+            async def call_tool(self, tool, args):
+                before = list(self.positions); out = await super().call_tool(tool, args)
+                if tool == 'close_position':
+                    self.positions = before                                     # Alpaca's list has not caught up
+                return out
+        b = Lagging(positions=[TS.held('BTCUSD', -.2)], prices={'BTCUSD': 80})
+        r = self.go(b); self.assertIn('SOLD BTC/USD', r['summary']); self.assertEqual(b.stops, []); self.assertNotIn('⚠️', r['summary'])
+
+
+class WholeCoinProtected(Case):
+    def qty(self, position, stops):
+        b = Broker(positions=[position]); b.stops = list(stops); self.go(b)
+        return [float(o['qty']) for o in b.stops]
+
+    def test_the_uncovered_part_gets_its_own_stop(self):
+        self.assertEqual(self.qty({**TS.held('BTCUSD'), 'qty_available': '6'}, [stop('BTC/USD', 4)]), [4, 6])
+
+    def test_a_partly_used_stop_covers_only_what_is_left_of_it(self):
+        self.assertEqual(self.qty({**TS.held('BTCUSD'), 'qty_available': '3'}, [stop('BTC/USD', 10, filled_qty='3')]), [10, 3])
+
+    def test_a_covered_coin_is_left_alone(self):
+        self.assertEqual(self.qty({**TS.held('BTCUSD'), 'qty_available': '0'}, [stop('BTC/USD', 10)]), [10])
+        self.assertEqual(self.qty({**TS.held('BTCUSD'), 'qty_available': '0.001'}, [stop('BTC/USD', 9.999)]), [9.999])  # a speck
+
+    def test_a_part_that_cannot_get_a_stop_yet_is_reported(self):
+        b = Broker(positions=[{**TS.held('BTCUSD'), 'qty_available': '2'}]); b.stops = [stop('BTC/USD', 4)]
+        r = self.go(b); self.assertEqual([float(o['qty']) for o in b.stops], [4, 2]); self.assertIn('NO STOP on 4 of 10', r['summary'])
+
+    def test_a_coin_already_being_sold_needs_no_stop(self):
+        b = Broker(positions=[{**TS.held('BTCUSD'), 'qty_available': '0'}]); b.stops = [stop('BTC/USD', 10, type='market')]
+        r = self.go(b); self.assertEqual(len(b.stops), 1); self.assertNotIn('NO STOP', r['summary'])
+
+    def test_a_buy_that_fills_in_pieces_is_fully_covered(self):
+        class Pieces(Broker):
+            async def call_tool(self, tool, args):
+                out = await super().call_tool(tool, args)
+                if tool == 'place_crypto_order' and args['side'] == 'buy':
+                    self.full = args['qty']; self.looks = 0
+                if tool == 'get_all_positions' and getattr(self, 'full', None):
+                    self.looks += 1; q = '4' if self.looks < 3 else self.full
+                    return self._ok({'result': [{**self.positions[0], 'qty': q, 'qty_available': q}]})
+                return out
+        b = Pieces(); self.go(b, {'ETH/USD': ('UNCLEAR',)})
+        self.assertEqual([round(float(o['qty']), 4) for o in b.stops], [round(float(b.full), 4)])
+
+
+class FlattenOldList(Case):
+    class Old(Broker):
+        """Keeps listing a sold coin for a few more looks, and refuses to sell it again."""
+        looks = 4
+
+        async def call_tool(self, tool, args):
+            if tool == 'close_position' and self.calls.count('close_position'):
+                self.calls.append(tool)
+                return self._err('HTTP error 404: position does not exist')
+            before = list(self.positions); out = await super().call_tool(tool, args)
+            if tool == 'close_position':
+                self.old = before
+            if tool == 'get_all_positions' and getattr(self, 'old', None) and self.looks:
+                self.looks -= 1
+                return self._ok({'result': self.old})
+            return out
+
+    def test_a_sold_coin_still_in_the_list_is_not_a_failure(self):
+        self.broker = self.Old(positions=[pos('BTCUSD', 1, 100, 100)], prices={'BTC/USD': 100})
+        out = run(flatten.execute(ACCT, fee_wait=0))
+        self.assertEqual((out['complete'], out['failed'], len(out['sold'])), (True, [], 1))
+
+    def test_a_coin_that_really_is_still_held_is_a_failure(self):
+        self.broker = self.Old(positions=[pos('BTCUSD', 1, 100, 100)], prices={'BTC/USD': 100}); self.broker.looks = 999
+        out = run(flatten.execute(ACCT, fee_wait=0)); self.assertFalse(out['complete']); self.assertIn('BTCUSD', out['failed'][0])
+
+
 class HarvestGate(Base):
     """The fake account has $1,000 equity and $100 cash."""
     def setUp(self):

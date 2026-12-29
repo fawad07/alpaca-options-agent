@@ -15,7 +15,7 @@ import config as C
 import strategies as ST
 from instruments.base import InstrumentHandler
 from mcp_client import (crypto_positions, buy_crypto, buy_orders, crypto_stop,
-                        open_crypto_orders, cancel_order, close_option, _norm, to_pair,
+                        open_crypto_orders, cancel_order, _norm, to_pair,
                         BrokerError)
 
 
@@ -38,6 +38,7 @@ class CryptoSpotHandler(InstrumentHandler):
     asset_class = "crypto"
 
     def __init__(self):
+        super().__init__()
         self.labels: dict = {}     # held coin -> strategy label; None if its order has no readable one
         self.sold: list = []       # what this run sold, for the journal
 
@@ -102,7 +103,7 @@ class CryptoSpotHandler(InstrumentHandler):
         plus a backup stop close, then
         (2) ENSURE every remaining position has a resting stop_limit (self-heals if an
         entry-time stop failed to place)."""
-        exits_n = 0
+        exits_n, gone = 0, set()
         found = await self._read_labels(s, positions)
         self.labels, self.sold = {k: v and v[0] for k, v in found.items()}, []
         for p in positions:
@@ -122,33 +123,50 @@ class CryptoSpotHandler(InstrumentHandler):
                 try:
                     for o in await open_crypto_orders(s, sym):
                         await cancel_order(s, o.get('id'))
-                    await close_option(s, sym)      # close_position handles crypto too
-                except BrokerError as e:            # still held → re-protected just below
-                    print(f"  {sym}: ⚠️ close refused — {str(e)[:160]}")
+                except Exception as e:
+                    self.warn(f"{sym} NOT sold: could not cancel its stop: {str(e)[:160]}")
                     continue
+                if not await self.sell(s, sym):     # still held → re-protected just below
+                    continue
+                gone.add(_norm(sym))
                 rm.open_positions -= 1
                 exits_n += 1
                 self.labels.pop(_norm(sym), None)
                 self.sold.append(f"{to_pair(sym)} [{label}] {plpc:+.0%}")
 
-        # ensure protection on every still-open crypto position
+        # ensure every coin still held is covered by a stop, all of it
         for p in await self.get_positions(s):
-            sym = p.get('symbol')
-            avail = float(p.get('qty_available') or 0)
-            entry = float(p.get('avg_entry_price') or 0)
-            if avail <= 0 or entry <= 0:
-                continue
-            try:
-                has_stop = any(str(o.get('type')) == 'stop_limit' and str(o.get('side')) == 'sell'
-                               for o in await open_crypto_orders(s, sym))
-                if not has_stop:
-                    sp = round(entry * (1 - C.CRYPTO_STOP_PCT), 2)
-                    slp = round(sp * (1 - C.CRYPTO_STOP_LIMIT_BUFFER), 2)
-                    print(f"  PROTECT {sym}: no stop found — placing stop_limit ${sp}→${slp}")
-                    await crypto_stop(s, to_pair(sym), _sell_qty(p['qty_available']), sp, slp)
-            except BrokerError as e:                # don't let one coin block the others
-                print(f"  {sym}: ⚠️ NO STOP IN PLACE (retry next run) — {str(e)[:160]}")
+            if _norm(p.get('symbol')) not in gone:  # Alpaca's list can lag behind a sale
+                await self._protect(s, p)
         return exits_n
+
+    async def _protect(self, s, p) -> None:
+        """Put a stop under whatever part of this coin has none. Reports any part left without one."""
+        sym, qty = p.get('symbol'), Decimal(str(p.get('qty') or 0))
+        entry = float(p.get('avg_entry_price') or 0)
+        try:
+            covered = sum(Decimal(str(o.get('qty') or 0)) - Decimal(str(o.get('filled_qty') or 0))
+                          for o in await open_crypto_orders(s, sym)
+                          if o.get('side') == 'sell' and o.get('type') in ('stop_limit', 'market'))
+
+            def tiny(part) -> bool:                 # nothing, or a speck not worth a stop
+                return part <= 0 or _is_leftover({**p, 'qty': part, 'market_value':
+                                                  float(p.get('market_value') or 0) * float(part / qty)})
+            bare = qty - covered
+            if tiny(bare):
+                return
+            free = min(bare, Decimal(str(p.get('qty_available') or 0))) if entry > 0 else Decimal(0)
+            if not tiny(bare - free):
+                why = 'its purchase price is missing' if entry <= 0 else "Alpaca hasn't released those coins yet"
+                self.warn(f"{sym}: NO STOP on {(bare - free).normalize():f} of {qty.normalize():f} (retry next run): {why}")
+            if free <= 0:
+                return
+            sp = round(entry * (1 - C.CRYPTO_STOP_PCT), 2)
+            slp = round(sp * (1 - C.CRYPTO_STOP_LIMIT_BUFFER), 2)
+            print(f"  PROTECT {sym}: no stop on {bare} of {qty} — placing stop_limit ${sp}→${slp}")
+            await crypto_stop(s, to_pair(sym), _sell_qty(free), sp, slp)
+        except Exception as e:                      # don't let one coin block the others
+            self.warn(f"{sym}: NO STOP IN PLACE on part or all of it (retry next run): {str(e)[:160]}")
 
     async def scan_and_enter(self, s, symbol, sig, price, rm):
         plan = self.plan_entry(symbol, sig, price, rm)
@@ -188,16 +206,18 @@ class CryptoSpotHandler(InstrumentHandler):
                 continue
             if held:
                 fqty = float(held.get('qty_available') or 0)
-                if fqty > 0:
+                if fqty >= plan['qty'] * 0.99:      # all of it (the fee is taken in coin); a buy can fill in pieces
                     break
         if fqty > 0:
             try:
                 await crypto_stop(s, symbol, _sell_qty(held['qty_available']),
                                   plan['stop_price'], plan['stop_limit_price'])
             except Exception as e:
-                print(f"  {symbol}: ⚠️ NO STOP IN PLACE (retry next run) — {str(e)[:160]}")
-        else:
-            print(f"  {symbol}: ⚠️ qty not available yet — stop placed next run (ensure-protection)")
+                self.warn(f"{symbol}: NO STOP IN PLACE (retry next run): {str(e)[:160]}")
+            if fqty < plan['qty'] * 0.99:
+                self.warn(f"{symbol}: only {fqty:g} of {plan['qty']:g} bought so far; any more gets its stop next run")
+        elif accepted:
+            self.warn(f"{symbol}: NO STOP yet, the coins have not arrived (retry next run)")
         if not accepted and fqty <= 0:
             if unread:
                 rm.open_positions += 1              # it may exist, so it takes a slot this run
