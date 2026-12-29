@@ -12,8 +12,8 @@ Checks (all must pass; the most restrictive sets max_safe):
   2 cushion         after harvest, equity >= (1 + cushion_pct) * basis      [default 30%]
   4 no force-sell   amount <= settled free cash — never liquidate a stop-protected position
                     to fund a withdrawal (a deliberate `flatten` is a separate lever)
-  5 tax reserve     keep enough cash to cover estimated tax owed YTD (swept to a separate
-                    account); amount <= free_cash - tax_owed
+  5 tax reserve     keep enough cash to cover estimated tax, for this year and earlier ones, until you
+                    record it as paid; amount <= free_cash - tax_owed
   6 floor           keep equity >= FLOOR so the strategy can still trade      [default $500]
 Check 3 (mid-drawdown) is NOT a gate — only an informational note, never a veto.
 Advisory (not a gate): a rail-minimum / fee note when the amount is too small to withdraw
@@ -64,7 +64,7 @@ def evaluate(amount: float, *, equity: float, basis: float, free_cash: float,
             f"harvest only settled cash (${free_cash:,.2f}); won't liquidate a "
             f"stop-protected position to fund a withdrawal"),
         5: ('tax reserve', max(0.0, free_cash - tax_owed),
-            f"keep ${tax_owed:,.2f} back to cover estimated tax owed YTD"),
+            f"keep ${tax_owed:,.2f} back for estimated tax not yet recorded as paid"),
         6: ('floor', max(0.0, equity - floor),
             f"must keep equity ≥ floor ${floor:,.2f}"),
     }
@@ -127,9 +127,12 @@ async def _inputs(acct, year=None) -> dict:
     f = await cashout.facts(acct)
     synced = await fills.sync(acct)          # tax owed must come from Alpaca's current records
     ts = LG.tax_summary(acct.name, year)
-    return {'equity': f['equity'], 'basis': LG.basis(acct.name),
-            'free_cash': f['free_cash'], 'positions': f['positions'],
-            'tax_owed': ts['est_tax_owed'], 'tax_summary': ts, 'facts': f,
+    # On paper, withdrawn cash stays in the account, so take it off here or it could be approved again.
+    # Real withdrawals have already left.
+    gone = f['withdrawn'] if f['paper'] else 0.0
+    return {'equity': f['equity'] - gone, 'basis': LG.basis(acct.name),
+            'free_cash': f['free_cash'] - gone, 'positions': f['positions'],
+            'tax_owed': LG.unpaid_tax(acct.name, year), 'tax_summary': ts, 'facts': f,
             'ledger_notes': fills.notes(synced)}
 
 
@@ -169,11 +172,17 @@ def render(result: dict) -> str:
     return "\n".join(L)
 
 
-# ── tiny CLI: python harvest.py <A|B> [amount] ──────────────────────────────────
+# ── tiny CLI: python harvest.py <A|B> [amount]   |   <A|B> paid <tax year> <amount> ──
 def main() -> None:
     import sys
     from accounts import get_account
     acct = get_account(sys.argv[1] if len(sys.argv) > 1 else 'B')
+    if sys.argv[2:3] == ['paid']:
+        if len(sys.argv) != 5:
+            raise SystemExit('usage: harvest <account> paid <tax year> <amount>')
+        row = LG.record_tax_paid(acct.name, sys.argv[3], sys.argv[4])
+        print(f"  recorded: ${row['amount']:,.2f} of {row['tax_year']} tax paid, account {acct.name}")
+        return
     amount = float(sys.argv[2]) if len(sys.argv) > 2 else 0.0
     res = asyncio.run(gate(acct, amount))
     print(f"\n=== Harvest safety gate · account {acct.name} ===")

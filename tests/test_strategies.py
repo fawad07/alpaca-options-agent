@@ -40,7 +40,7 @@ class Broker(FakeBroker):
 
     async def call_tool(self, tool, args):
         if tool == 'get_account_info':
-            return self._ok({'account_number': 'PA1', 'equity': self.eq[0], 'last_equity': self.eq[1]})
+            return self._ok({'account_number': 'PA1', 'equity': self.eq[0], 'last_equity': self.eq[1], 'balance_asof': str(YESTERDAY)})
         if tool == 'get_orders':
             return self._ok({'result': self.stops if args['status'] == 'open' else self.buys[::-1]})
         if tool == 'cancel_order_by_id':

@@ -25,9 +25,9 @@ import asyncio, argparse
 import config as C
 import capital
 import ledger as LG
+import live_gate
 from accounts import get_account
-from mcp_client import (mcp_session, account as acct_info, option_positions,
-                        crypto_positions, call, to_pair, assert_paper_account,
+from mcp_client import (mcp_session, account as acct_info, all_positions, call, to_pair, assert_paper_account,
                         submit_close, wait_filled)
 
 
@@ -40,7 +40,7 @@ def _is_crypto(p: dict) -> bool:
 async def facts(acct) -> dict:
     async with mcp_session(acct) as s:
         a = await acct_info(s)
-        pos = await option_positions(s) + await crypto_positions(s)
+        pos = await all_positions(s)              # shares too: an exercised option leaves some behind
     equity = float(a.get('equity', 0) or 0)
     free_cash = float(a.get('cash', 0) or 0)      # withdraw-able without selling anything
     positions = []
@@ -58,13 +58,14 @@ async def facts(acct) -> dict:
     # still riding in open positions (an estimate — the exact figure is in the fill ledger).
     profit = working - capital.contributed(acct.name)
     realized_est = profit - unrealized
+    paper = not live_gate.use_real_money(acct)
     return {
-        'account': acct.name, 'equity': equity, 'free_cash': free_cash,
+        'account': acct.name, 'paper': paper, 'equity': equity, 'free_cash': free_cash,
         'positions': positions, 'position_value': pos_value, 'unrealized': unrealized,
         'withdrawn': w, 'working_equity': working,
         'contributed': capital.contributed(acct.name),
         'profit': profit, 'realized_est': realized_est,
-        'true_return_pct': capital.true_return(acct.name, equity) * 100,
+        'true_return_pct': capital.true_return(acct.name, equity, paper) * 100,
     }
 
 

@@ -12,7 +12,7 @@ Two independent kill switches exist (by design):
     this bot is down. Alpaca won't do the tax math, so run `flatten.py reconcile b` afterwards.
   • this command — cancels resting stops, sells every position, confirms each fill, logs the tax.
 
-Options positions are sold too, but the tax ledger covers crypto only, and it says so.
+Options and shares are sold too, but the tax ledger covers crypto only, and it says so.
 No "safe/unsafe" verdict, no advice. Tax numbers are ESTIMATES; confirm them with a tax pro
 against Alpaca Form 1099-DA. Paper-only: the live connection must identify as a paper account.
 
@@ -39,13 +39,18 @@ def _unit_price(p: dict) -> float:
     return abs(float(p.get('market_value') or 0)) / qty if qty > 1e-12 else 0.0
 
 
+def _not_in_ledger(positions: list) -> list:
+    names = [p['symbol'] for p in positions if not p['is_crypto']]
+    return [f"{', '.join(names)}: the tax ledger covers crypto only, so use Alpaca's own tax form."] if names else []
+
+
 # ── PREVIEW (trades nothing) ─────────────────────────────────────────────────────
 async def preview(acct) -> dict:
     """What a full exit would realize RIGHT NOW, using the real FIFO lots at current prices."""
     f = await cashout.facts(acct)
     synced = await fills.sync(acct)
     rates = LG.tax_rates()
-    legs, gain, notes = [], {'short': 0.0, 'long': 0.0}, fills.notes(synced)
+    legs, gain, notes = [], {'short': 0.0, 'long': 0.0}, fills.notes(synced) + _not_in_ledger(f['positions'])
     for p in f['positions']:
         if p['is_crypto']:
             sim = LG.simulate_sale(acct.name, _norm(p['symbol']), abs(float(p['qty'] or 0)),
@@ -124,7 +129,7 @@ async def execute(acct, fill_timeout: float = 30.0, fee_wait: float = 3.0) -> di
     return {'account': acct.name, 'sold': sold, 'failed': failed, 'dust': dust,
             'complete': not failed, 'equity_after': equity, 'ledger_error': ledger_error,
             'tax_summary': ledger and ledger['tax_summary'],
-            'notes': fills.notes(ledger) if ledger else []}
+            'notes': (fills.notes(ledger) if ledger else []) + _not_in_ledger(f['positions'])}
 
 
 # ── CLI / pretty-print ───────────────────────────────────────────────────────────

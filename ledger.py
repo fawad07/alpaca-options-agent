@@ -137,6 +137,35 @@ def record_deposit(name: str, amount: float, note: str = '',
     return row
 
 
+# ── tax payments, entered by hand ───────────────────────────────────────────────
+def tax_paid_path(name: str) -> str:
+    return os.path.join(_DIR, f'taxpaid-{_safe(name)}.csv')
+
+
+def tax_paid(name: str, year: int) -> float:
+    return round(sum(float(r['amount']) for r in _read(tax_paid_path(name)) if r['tax_year'] == str(year)), 2)
+
+
+def record_tax_paid(name: str, tax_year: int, amount: float, note: str = '') -> dict:
+    """Write down tax you paid FOR `tax_year` on this account's gains, so its reserve can shrink."""
+    tax_year, amount = int(tax_year), round(float(amount), 2)
+    if not amount > 0 or amount == float('inf'):
+        raise ValueError('the amount paid must be more than $0')
+    if not 2000 <= tax_year <= _now_et().year:
+        raise ValueError(f'{tax_year} is not a tax year that has started')
+    row = {'timestamp_et': _ts(), 'account': name, 'tax_year': tax_year, 'amount': amount, 'note': note}
+    _append(tax_paid_path(name), list(row), row)
+    return row
+
+
+def unpaid_tax(name: str, year: int | None = None) -> float:
+    """ESTIMATED tax not yet recorded as paid, for every year up to `year` (default: this year). Each year
+    stands alone: paying too much for one doesn't cover another."""
+    year = year or _now_et().year
+    years = {int(r['sold'][:4]) for r in disposals(name)}
+    return round(sum(max(0.0, tax_summary(name, y)['est_tax_owed'] - tax_paid(name, y)) for y in years if y <= year), 2)
+
+
 # ═══════════════════════════════════════════════════════════════════════════════
 # 2) DISPOSAL LEDGER  (FIFO lots → Form 8949 rows + tax-owed tally)
 # ═══════════════════════════════════════════════════════════════════════════════

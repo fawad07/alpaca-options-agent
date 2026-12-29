@@ -47,9 +47,19 @@ def deployment_assets() -> str:
     return "+".join(current_account().asset_classes)
 
 
-def market_open() -> bool:
-    """US equity/options market hours (ET). Crypto ignores this — it trades 24/7."""
+async def market_open(session) -> bool:
+    """Is the stock and options market open right now? Alpaca's clock knows holidays and early closes. If it
+    can't be read, fall back to weekday and time. Crypto ignores this — it trades 24/7."""
+    from mcp_client import call
     from zoneinfo import ZoneInfo
+    try:
+        is_open = (await call(session, 'get_clock'))['is_open']
+        if isinstance(is_open, bool):
+            return is_open
+        why = f'is_open={is_open!r}'
+    except Exception as e:
+        why = f'{type(e).__name__}: {str(e)[:120]}'
+    print(f"  ⚠️ could not read Alpaca's clock ({why}); using the time of day, which ignores holidays")
     et = datetime.now(ZoneInfo('America/New_York'))
     return et.weekday() < 5 and (et.hour, et.minute) >= (9, 30) and et.hour < 16
 
@@ -180,7 +190,8 @@ def run_dry():
 
 # ────────────────────────── LIVE PAPER (via MCP) ───────────────
 async def run_live(account=None) -> dict:
-    from mcp_client import mcp_session, account as acct_info, bought_today, _norm
+    from mcp_client import (mcp_session, account as acct_info, bought_today, net_transfers,
+                            underlying, _norm)
     from accounts import current_account
     acct_cfg = account or current_account()
     if acct_cfg.live and LG.killed():
@@ -216,7 +227,7 @@ async def run_live(account=None) -> dict:
         print(f"  Equity ${equity:,.0f} | open {open0}/{acct_cfg.max_concurrent} | "
               f"assets {'+'.join(acct_cfg.asset_classes)} | risk/trade ${rm.max_spend():,.0f}")
 
-        mkt = market_open()
+        mkt = await market_open(s)
 
         # 0) Liquidate any holdings OUTSIDE this account's current mandate — e.g. legacy
         # options still held after B switched to crypto-only. Self-healing: options only close
@@ -243,12 +254,27 @@ async def run_live(account=None) -> dict:
                 if still:
                     print(f"    {still} option(s) not closed now (market closed?) — retry next run")
 
-        held_syms = {_norm(p.get('symbol')) for pos in pos_by_h for p in pos}
+        # By stock, not by contract: holding any SPY option counts as holding SPY. Read before the sells, so
+        # something sold in this run isn't bought straight back.
+        held_syms = {underlying(p.get('symbol')) for pos in pos_by_h for p in pos}
         # 1) manage exits — options only during market hours; crypto anytime
         for (h, _, ac), pos in zip(handlers, pos_by_h):
             if ac == 'option' and not mkt:
                 continue
             exits_n += await h.manage_exits(s, pos, rm)
+
+        # Money put in or taken out since the last close is not a gain or a loss. Read after the sells, so a
+        # failure here can't block them.
+        if last_close > 0:
+            try:
+                moved = await net_transfers(s, info.get('balance_asof'))
+                if moved:
+                    rm.day_start_equity += moved
+                    print(f"  daily loss stop: adjusted for ${moved:+,.2f} moved in or out since the last close")
+            except Exception as e:
+                print(f"  ⚠️ could not read deposits and withdrawals — {type(e).__name__}: {str(e)[:120]}")
+                if acct_cfg.live:
+                    rm.blocked = 'the daily loss stop could not be checked'
 
         # Account C only: the dollar limits. Read after the sells, so a failure here can't block them.
         if limits:
@@ -278,7 +304,7 @@ async def run_live(account=None) -> dict:
             if not ok:
                 print(f"  no new buys: {why}")
                 break
-            if _norm(sym) in held_syms:
+            if _norm(sym) in held_syms:         # one position per symbol
                 continue
             label = await h.scan_and_enter(s, sym, sig, price, rm)
             if label:
@@ -305,7 +331,9 @@ async def run_live(account=None) -> dict:
     if exits_n > len(sold):
         parts.append(f"closed {exits_n - len(sold)} position(s)")
     if not placed:
-        if signals_n == 0 and not checked_any:
+        if not mkt and set(acct_cfg.asset_classes) == {'option'}:
+            parts.append("market closed — no action")
+        elif signals_n == 0 and not checked_any:
             parts.append("nothing could be checked")
         elif signals_n == 0:
             parts.append("no signal — nothing actionable across options + crypto")
@@ -318,7 +346,9 @@ async def run_live(account=None) -> dict:
     # no-op if DISCORD_WEBHOOK_URL isn't set, so this never breaks a run.
     if placed or exits_n:
         import notify
-        pct = (equity - C.ACCOUNT_START) / C.ACCOUNT_START * 100 if C.ACCOUNT_START else 0
+        # C's percentage waits until its real starting amount is recorded (docs/ACCOUNT_C.md).
+        ret = '' if acct_cfg.live and not capital.recorded(acct_cfg.name) else \
+            f" · {capital.true_return(acct_cfg.name, equity, paper=not LG.use_real_money(acct_cfg)) * 100:+.2f}%"
         m = [f"🛡️ **Risk Gate · Account {acct_cfg.name}** ({'+'.join(acct_cfg.asset_classes)})"]
         if placed:
             m.append("🟢 Bought: " + "; ".join(placed))
@@ -326,13 +356,13 @@ async def run_live(account=None) -> dict:
             m.append("🔴 Sold: " + "; ".join(sold))
         if exits_n > len(sold):
             m.append(f"🔴 Closed: {exits_n - len(sold)} position(s)")
-        m.append(f"📊 Equity ${equity:,.0f} · {pct:+.2f}% · "
+        m.append(f"📊 Equity ${equity:,.0f}{ret} · "
                  f"{rm.open_positions}/{acct_cfg.max_concurrent} slots held")
         notify.send("\n".join(m))
 
     return {'account': acct_cfg.name, 'assets': "+".join(acct_cfg.asset_classes),
             'equity': round(equity, 2), 'open_positions': rm.open_positions,
-            'new_trades': len(placed), 'exits': exits_n,
+            'new_trades': len(placed), 'exits': exits_n, 'market': 'open' if mkt else 'closed',
             'summary': "; ".join(parts) + coin_note}
 
 
@@ -344,6 +374,20 @@ def run_once() -> dict:
             'summary': 'dry run (no live account)'}
 
 
+def loop(secs: int) -> None:
+    """Run a pass every `secs` seconds. A failed pass is reported and the next one still runs, so the sell
+    rules keep being checked."""
+    import traceback
+    print(f"Looping every {secs}s — Ctrl-C to stop.")
+    while True:
+        try:
+            run_once()
+        except Exception as e:
+            traceback.print_exc()
+            print(f"  ⚠️ this pass failed ({type(e).__name__}: {str(e)[:160]}); trying again in {secs}s")
+        time.sleep(secs)
+
+
 if __name__ == '__main__':
     loop_secs = None
     if '--loop' in sys.argv:
@@ -352,9 +396,6 @@ if __name__ == '__main__':
         except Exception:
             loop_secs = 900
     if loop_secs:
-        print(f"Looping every {loop_secs}s — Ctrl-C to stop.")
-        while True:
-            run_once()
-            time.sleep(loop_secs)
+        loop(loop_secs)
     else:
         run_once()

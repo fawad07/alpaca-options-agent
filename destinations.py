@@ -266,7 +266,7 @@ async def plan_live(acct, total: float, legs: list | None = None, year=None) -> 
     legs = legs if legs is not None else default_split(total, dests)
     out = plan(total, legs, max_safe=gate['max_safe_harvest'], dests=dests,
                held_value=_held_value_by_coin(inp['positions']))
-    out['equity_before'] = inp['equity']
+    out['equity_before'] = inp['facts']['equity']
     out['gate'] = gate
     return out
 

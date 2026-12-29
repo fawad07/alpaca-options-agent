@@ -90,6 +90,11 @@ def _rows(data) -> list:
     return []
 
 
+async def all_positions(session) -> list:
+    """Everything the account holds: options, coins and shares."""
+    return _rows(await call(session, 'get_all_positions'))
+
+
 async def option_positions(session) -> list:
     rows = _rows(await call(session, 'get_all_positions'))
     return [p for p in rows if 'option' in str(p.get('asset_class', '')).lower()]
@@ -251,6 +256,25 @@ async def bought_today(session, count_as: float) -> float:
     return total
 
 
+async def net_transfers(session, last_close_day) -> float:
+    """Dollars put in minus dollars taken out, dated after `last_close_day` (Alpaca's `balance_asof`). Raises
+    if it can't be read. Covers dollars only: coins moved to or from a wallet are not in these records."""
+    day = _dt.date.fromisoformat(str(last_close_day)[:10])
+    kinds = ('CSD', 'CSW', 'JNLC', 'ACATC')              # deposit, withdrawal, cash journal, broker transfer
+    data = await call(session, 'get_account_activities',
+                      {'activity_types': list(kinds), 'direction': 'desc', 'page_size': 100})
+    if not isinstance(data, (dict, list)):
+        raise BrokerError('could not read deposits and withdrawals')
+    total = 0.0
+    for r in _rows(data):
+        if r.get('activity_type') not in kinds or r.get('status') == 'canceled' \
+                or _dt.date.fromisoformat(r['date'][:10]) <= day:
+            continue
+        amount = float(r['net_amount'])
+        total += {'CSD': abs(amount), 'CSW': -abs(amount)}.get(r['activity_type'], amount)
+    return total
+
+
 async def crypto_stop(session, symbol: str, qty: str, stop_price: float,
                       limit_price: float) -> dict:
     """Broker-held stop-loss. Alpaca crypto rejects plain 'stop' — it accepts 'stop_limit',
@@ -263,6 +287,13 @@ async def crypto_stop(session, symbol: str, qty: str, stop_price: float,
 
 def _norm(sym: str) -> str:
     return str(sym or '').replace('/', '').upper()
+
+
+def underlying(sym: str) -> str:
+    """The stock an option is on (SPY270122P00730000 → SPY). Anything else comes back unchanged."""
+    s = _norm(sym)
+    m = re.fullmatch(r'(.+?)\d{6}[CP]\d{8}', s)
+    return m[1] if m else s
 
 
 def to_pair(sym: str) -> str:
