@@ -469,6 +469,19 @@ class ProfitAfterWithdrawal(Base):
             self.assertIn('Math.max(0,f.profit-f.withdrawn)', f.read())
 
 
+class DashboardStart(Base):
+    def test_b_is_measured_from_its_own_starting_amount_like_discord(self):
+        import dashboard
+        capital.save_state({'B': {'contributed': 800.0, 'withdrawn': 0.0}})     # the fake account's equity is $1,000
+
+        @contextlib.asynccontextmanager
+        async def session(_=None):
+            yield self.broker
+        with mock.patch.object(dashboard, 'mcp_session', session):
+            b, _ = run(dashboard._fetch_b())
+        self.assertEqual((b['start'], b['pl'], b['pl_pct'], b['true_return_pct']), (800, 200, 25, 25))
+
+
 class HarvestGate(Base):
     """The fake account has $1,000 equity and $100 cash."""
     def setUp(self):

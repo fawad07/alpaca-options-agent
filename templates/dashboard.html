@@ -259,7 +259,7 @@ async function refresh(){
     const acctBlock=(name,a)=> a ? (
       `<div class="acctlabel">${name}</div>`+
       card('Equity',money(a.equity))+
-      card('P&L vs $100k',`${sg(a.pl)}${money(a.pl)} <span style="font-size:13px">(${sg(a.pl_pct)}${a.pl_pct.toFixed(2)}%)</span>`,cls(a.pl))+
+      card('P&L vs '+money(Math.round(a.start)),`${sg(a.pl)}${money(a.pl)} <span style="font-size:13px">(${sg(a.pl_pct)}${a.pl_pct.toFixed(2)}%)</span>`,cls(a.pl))+
       card('Cash',money(a.cash))+
       // Once money has been withdrawn (cash-out tool), show WORKING equity (what the agent
       // trades off) and the running withdrawn total. Hidden while nothing's been taken out.
