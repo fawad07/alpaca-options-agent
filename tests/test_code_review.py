@@ -401,6 +401,74 @@ class PauseAfterFlatten(Case):
         self.assertIn('NOT PAUSED', text.getvalue())
 
 
+class DamagedWithdrawalFile(Case):
+    """cashout_state.json holds what was put in and withdrawn. Damaged must never look like "nothing withdrawn"."""
+    HALF = '{"B": {"contributed": 100000.0, "withdrawn": 50'
+
+    def damage(self, text=HALF):
+        with open(capital.STATE_PATH, 'w') as f:
+            f.write(text)
+
+    def test_a_damaged_file_is_an_error(self):
+        for text in (self.HALF, '', '[]', '{"B": 5}', '{"B": {"withdrawn": "x"}}', '{"B": {"withdrawn": NaN}}', '{"B": {"withdrawn": -5}}'):
+            with self.subTest(text):
+                self.damage(text)
+                with self.assertRaisesRegex(RuntimeError, 'cashout_state.json'):
+                    capital.withdrawn('B')
+
+    def test_a_missing_file_still_means_nothing_recorded(self):
+        self.assertEqual((capital.withdrawn('B'), capital.recorded('B')), (0, False))
+
+    def test_a_withdrawal_never_overwrites_a_damaged_file(self):
+        self.damage(); self.broker = Broker()
+        with self.assertRaises(RuntimeError):
+            run(cashout.execute(ACCT, 10))
+        with self.assertRaises(RuntimeError):
+            capital.record_withdrawal('B', amount=10, sold=False, realized_gain=0, tax_rate=0, est_tax=0, after_tax=10, equity_before=100)
+        with open(capital.STATE_PATH) as f:
+            self.assertEqual(f.read(), self.HALF)
+        self.assertEqual(capital.ledger('B'), [])
+
+    def test_a_crash_while_saving_keeps_the_old_file(self):
+        capital.save_state({'B': {'withdrawn': 5000.0}})
+
+        def crash(state, f, **kw):
+            f.write('{"B": {"with'); raise OSError('disk full')
+        with mock.patch('capital.json.dump', crash), self.assertRaises(OSError):
+            capital.save_state({'B': {'withdrawn': 6000.0}})
+        self.assertEqual(capital.withdrawn('B'), 5000)
+
+    def test_the_agent_still_sells_and_reports_but_buys_nothing(self):
+        for a, kw in ((None, {}), (C, ALL_ON)):
+            with self.subTest(a and a.name), env(**kw):
+                self.damage()
+                b = Broker(positions=[TS.held('BTCUSD', -.2), TS.held('ETHUSD')], prices={'BTCUSD': 80}, number='9' if kw else 'PA1')
+                r = self.go(b, {'LINK/USD': ('UNCLEAR',)}, a=a)
+                self.assertEqual((r['exits'], b.buys, [o['symbol'] for o in b.stops]), (1, [], ['ETH/USD']))
+                self.assertIn('SOLD BTC/USD', r['summary']); self.assertIn('cashout_state.json', r['summary'])
+                self.assertTrue(any('Sold' in m and 'cashout_state.json' in m for m in self.sent), self.sent)
+
+
+class ProfitAfterWithdrawal(Base):
+    """$1,000 put in. The fake account's equity is $1,000."""
+    def facts(self, a, real=False, **state):
+        capital.save_state({a.name: {'contributed': 1000.0, **state}})
+        with env(**(ALL_ON if real else {})):
+            return run(cashout.facts(a))
+
+    def test_a_withdrawal_is_not_a_loss(self):
+        f = self.facts(ACCT, withdrawn=50.0)
+        self.assertEqual((f['profit'], f['realized_est'], f['true_return_pct'], f['working_equity']), (0, 0, 0, 950))
+
+    def test_real_money_counts_what_you_took_out(self):
+        f = self.facts(C, real=True, withdrawn=50.0)                            # $1,000 left and $50 taken out
+        self.assertEqual((f['profit'], f['working_equity']), (50, 1000)); self.assertAlmostEqual(f['true_return_pct'], 5)
+
+    def test_the_all_profit_button_leaves_out_profit_already_withdrawn(self):
+        with open(os.path.join(os.path.dirname(flatten.__file__), 'templates', 'dashboard.html')) as f:
+            self.assertIn('Math.max(0,f.profit-f.withdrawn)', f.read())
+
+
 class HarvestGate(Base):
     """The fake account has $1,000 equity and $100 cash."""
     def setUp(self):

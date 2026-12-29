@@ -270,7 +270,8 @@ async function refresh(){
       ) : '')
     ) : '';
     $('cards').innerHTML =
-      (acctBlock('Account A · options', d.account) + acctBlock('Account B · options + crypto', d.accountB))
+      (acctBlock('Account A · options', d.account) + acctBlock('Account B · options + crypto', d.accountB)
+        + (d.accountB_err ? `<div class="banner">Account B could not be shown: ${esc(d.accountB_err)}</div>` : ''))
       || `<div class="card"><div class="k">Account</div><div class="v muted">—</div></div>`;
 
     // Cash-out rehearsal panel — only when the server has ENABLE_CASHOUT=1.
@@ -314,7 +315,8 @@ async function loadCashout(){
       fact('Withdrawn so far',money(f.withdrawn),'muted')+
       fact('Lifetime return',`${sg(f.true_return_pct)}${f.true_return_pct.toFixed(2)}%`,cls(f.true_return_pct));
     // presets fill the amount box with concrete, honest numbers
-    const profit=Math.max(0,f.profit), chips=[];
+    // profit still in the account: what was already withdrawn can't be taken out again
+    const profit=Math.max(0,f.profit-f.withdrawn), chips=[];
     if(profit>0) chips.push(['All profit (~'+money(profit)+')',profit]);
     chips.push(['Free cash ('+money(f.free_cash)+')',f.free_cash]);
     chips.push(['Half of free cash',Math.round(f.free_cash/2)]);

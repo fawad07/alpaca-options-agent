@@ -166,7 +166,7 @@ def build_status() -> dict:
                 data['accountB'], bpos = asyncio.run(_fetch_b())
                 data['positionsB'] = [fmt_pos(p) for p in bpos]
             except Exception as e:
-                data['accountB_err'] = str(e)[:120]
+                data['accountB_err'] = str(e)[:200]
         except Exception as e:
             data['error'] = str(e)[:200]
     _cache.update(t=now, data=data)

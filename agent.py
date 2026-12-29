@@ -216,17 +216,27 @@ async def run_live(account=None) -> dict:
         # recorded: with withdrawn = 0, working == equity, so A and un-withdrawn B are
         # byte-identical to before. Real withdrawals have already left the equity. See capital.py.
         import capital
-        working = capital.working_equity(acct_cfg.name, equity, paper=not real_money)
+        paper, ret = not real_money, ''
+        last_close = float(info.get('last_equity') or 0)
+        try:
+            working = capital.working_equity(acct_cfg.name, equity, paper)
+            day_start = capital.working_equity(acct_cfg.name, last_close, paper) if last_close > 0 else working
+            # For Discord. C's percentage waits until its real starting amount is recorded (docs/ACCOUNT_C.md).
+            if not acct_cfg.live or capital.recorded(acct_cfg.name):
+                ret = f" · {capital.true_return(acct_cfg.name, equity, paper) * 100:+.2f}%"
+        except Exception as e:                       # the sell rules below must still run, so stop buys only
+            working, day_start = equity, last_close or equity
+            problems.append(f"⚠️ no buys: {e}")
+            print(f"  {problems[-1]}")
         # starting open positions across all asset classes → one global count
         pos_by_h = [await h.get_positions(s) for h, _, _ in handlers]
         open0 = sum(len(p) for p in pos_by_h)
         # Daily loss stop: compare with Alpaca's equity at the last market close.
-        last_close = float(info.get('last_equity') or 0)
         if last_close <= 0:
             print("  ⚠️ daily loss stop not checked — Alpaca gave no equity for the last close")
-        day_start = capital.working_equity(acct_cfg.name, last_close, paper=not real_money) if last_close > 0 else working
         rm = RiskManager(equity=working, day_start_equity=day_start, open_positions=open0,
                          max_concurrent=acct_cfg.max_concurrent)
+        rm.blocked = problems[-1] if problems else ''
         print(f"  Equity ${equity:,.0f} | open {open0}/{acct_cfg.max_concurrent} | "
               f"assets {'+'.join(acct_cfg.asset_classes)} | risk/trade ${rm.max_spend():,.0f}")
 
@@ -382,9 +392,6 @@ async def run_live(account=None) -> dict:
     # no-op if DISCORD_WEBHOOK_URL isn't set, so this never breaks a run.
     if placed or exits_n:
         import notify
-        # C's percentage waits until its real starting amount is recorded (docs/ACCOUNT_C.md).
-        ret = '' if acct_cfg.live and not capital.recorded(acct_cfg.name) else \
-            f" · {capital.true_return(acct_cfg.name, equity, paper=not real_money) * 100:+.2f}%"
         m = [f"🛡️ **Risk Gate · Account {acct_cfg.name}** ({'+'.join(acct_cfg.asset_classes)})"]
         if placed:
             m.append("🟢 Bought: " + "; ".join(placed))
