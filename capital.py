@@ -21,7 +21,7 @@ withdrawals-<acct>.csv (others), append-only.
 Design: docs/DESIGN_cashout.md
 """
 from __future__ import annotations
-import os, csv, json, datetime as dt
+import os, csv, json, math, datetime as dt
 from zoneinfo import ZoneInfo
 import config as C
 
@@ -35,18 +35,30 @@ def _blank() -> dict:
 
 
 def load_state() -> dict:
+    """What was put in and withdrawn, per account. No file yet means nothing recorded. A damaged file raises:
+    it must never pass for "nothing withdrawn"."""
+    if not os.path.exists(STATE_PATH):
+        return {}
     try:
         with open(STATE_PATH) as f:
-            s = json.load(f)
-            return s if isinstance(s, dict) else {}
-    except Exception:
-        return {}
+            state = json.load(f)
+        for entry in state.values():
+            if not all(math.isfinite(float(v)) and float(v) >= 0
+                       for v in (entry.get('withdrawn', 0), entry.get('contributed', 0))):
+                raise ValueError('an amount is not a normal number')
+    except Exception as e:
+        raise RuntimeError(f'cashout_state.json is damaged ({type(e).__name__}: {str(e)[:80]}). '
+                           'Restore it from git before trading or withdrawing') from e
+    return state
 
 
 def save_state(state: dict) -> None:
-    with open(STATE_PATH, 'w') as f:
+    """Replace the file in one step, so a crash can't leave it half-written."""
+    tmp = STATE_PATH + '.tmp'
+    with open(tmp, 'w') as f:
         json.dump(state, f, indent=2, sort_keys=True)
         f.write('\n')
+    os.replace(tmp, STATE_PATH)
 
 
 def _acct(state: dict, name: str) -> dict:

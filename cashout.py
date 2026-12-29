@@ -53,12 +53,13 @@ async def facts(acct) -> dict:
     pos_value = sum(p['market_value'] for p in held)
     unrealized = sum(p['unrealized_pl'] for p in held)
     w = capital.withdrawn(acct.name)
-    working = equity - w
-    # "Profit vs contributed" measured on working equity; realized ≈ profit that isn't
-    # still riding in open positions (an estimate — the exact figure is in the fill ledger).
-    profit = working - capital.contributed(acct.name)
-    realized_est = profit - unrealized
     paper = not live_gate.use_real_money(acct)
+    # On paper, withdrawn cash is still in the equity; on real money it has left.
+    working = equity - (w if paper else 0.0)
+    # Money you took out still counts as money you made. Realized ≈ profit that isn't still
+    # riding in open positions (an estimate — the exact figure is in the fill ledger).
+    profit = equity + (0.0 if paper else w) - capital.contributed(acct.name)
+    realized_est = profit - unrealized
     # Withdraw-able without selling anything. On paper, withdrawn cash stays in the account, so take it off here
     # or it could be withdrawn again. Real withdrawals have already left.
     free_cash = max(0.0, float(a.get('cash', 0) or 0) - (w if paper else 0.0))
