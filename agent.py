@@ -206,7 +206,8 @@ async def run_live(account=None) -> dict:
     real_money = LG.use_real_money(acct_cfg)
     mode = 'REAL MONEY' if real_money else 'LIVE_PAPER'
     print(f"\n=== Agent run @ {datetime.now():%Y-%m-%d %H:%M}  [{mode} · account {acct_cfg.name}] ===")
-    placed, exits_n, problems = [], 0, []        # problems go in the journal line and the Discord message
+    # problems and notes go in the journal line and the Discord message; only a problem is worth a message of its own
+    placed, exits_n, problems, notes = [], 0, [], []
     async with mcp_session(acct_cfg) as s:
         info = await acct_info(s)
         LG.check_account(acct_cfg, info)
@@ -313,13 +314,16 @@ async def run_live(account=None) -> dict:
         # "Stay in cash" flag, set by flatten. It stops buys only. If it can't be read, assume it is on.
         async def pause_reason() -> str:
             try:
-                return 'PAUSED: staying in cash until you run flatten resume' if await is_paused(s) else ''
+                if not await is_paused(s):
+                    return ''
+                notes.append('PAUSED: staying in cash until you run flatten resume')
+                return notes[-1]
             except Exception as e:
-                return f'no buys: could not read the pause flag ({str(e)[:80]})'
+                problems.append(f'⚠️ no buys: could not read the pause flag ({str(e)[:80]})')
+                return problems[-1]
         paused = await pause_reason()
         if paused:
             rm.blocked = paused
-            problems.append(paused)
 
         # 2) ranked entries — options gated to market hours; crypto 24/7;
         #    skip any symbol we already hold (one position per symbol — no pyramiding)
@@ -342,7 +346,6 @@ async def run_live(account=None) -> dict:
                 continue
             paused = await pause_reason()       # again: flatten may have been run since this run started
             if paused:
-                problems.append(paused)
                 print(f"  no new buys: {paused}")
                 break
             try:
@@ -356,6 +359,7 @@ async def run_live(account=None) -> dict:
                 held_syms.add(_norm(sym))
         labels = {k: v for h, _, _ in handlers for k, v in getattr(h, 'labels', {}).items()}
         sold = [x for h, _, _ in handlers for x in getattr(h, 'sold', [])]
+        problems += [x for h, _, _ in handlers for x in getattr(h, 'problems', [])]
 
     # what each coin is doing (its label, or CASH), and a Discord message when its market type changes.
     # Runs after all trading is finished, so a problem here can't affect a trade.
@@ -385,12 +389,12 @@ async def run_live(account=None) -> dict:
             parts.append(f"{signals_n} signal(s) ranked but none opened (cap full / risk gate / no contract)")
     if no_data:
         parts.append(no_data)
-    problems = [' '.join(p.split()) for p in problems]      # one line each, or the journal table breaks
-    parts += problems
+    problems = [' '.join(p.split()).replace('|', '/') for p in problems]      # or the journal table breaks
+    parts += problems + notes
 
-    # tell the user on Discord when the agent actually acted (bought / closed).
+    # tell the user on Discord when the agent acted (bought / closed) or something went wrong.
     # no-op if DISCORD_WEBHOOK_URL isn't set, so this never breaks a run.
-    if placed or exits_n:
+    if placed or exits_n or problems:
         import notify
         m = [f"🛡️ **Risk Gate · Account {acct_cfg.name}** ({'+'.join(acct_cfg.asset_classes)})"]
         if placed:
@@ -399,7 +403,7 @@ async def run_live(account=None) -> dict:
             m.append("🔴 Sold: " + "; ".join(sold))
         if exits_n > len(sold):
             m.append(f"🔴 Closed: {exits_n - len(sold)} position(s)")
-        m += problems
+        m += problems + notes
         m.append(f"📊 Equity ${equity:,.0f}{ret} · "
                  f"{rm.open_positions}/{acct_cfg.max_concurrent} slots held")
         notify.send("\n".join(m))
