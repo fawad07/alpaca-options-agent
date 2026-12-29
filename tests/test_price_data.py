@@ -79,5 +79,69 @@ class PriceData(Base):
                 self.assertIn(f'PAXG-USD: price download failed ({why})', out.getvalue())
 
 
+
+TODAY = pd.Timestamp.now(tz='UTC').tz_localize(None).normalize()
+
+
+def ago(n):
+    return TODAY - pd.Timedelta(days=n)
+
+
+def yahoo(*missing):
+    """Ten days of Yahoo prices ending today, with some days blank (as Yahoo really sends them)."""
+    days = [ago(n) for n in range(9, -1, -1)]
+    c = [None if d in [ago(m) for m in missing] else 100.0 for d in days]
+    q = {k: c for k in ('open', 'high', 'low', 'close', 'volume')}
+    return NS(status_code=200, json=lambda: {'chart': {'result': [{'timestamp': [int(d.timestamp()) for d in days], 'indicators': {'quote': [q]}}]}})
+
+
+def alpaca(n=1, status=200, pair='PAXG/USD', close=105.0):
+    bar = {'t': f'{ago(n):%Y-%m-%d}T00:00:00Z', 'o': 101, 'h': 106, 'l': 99, 'c': close, 'v': 2}
+    return NS(status_code=status, json=lambda: {'bars': {pair: [bar]}})
+
+
+class MissingDay(unittest.TestCase):
+    """Yahoo leaves yesterday blank for a while after midnight UTC. Only that day comes from Alpaca."""
+    def fetch(self, *replies, symbol='PAXG/USD', kind='crypto'):
+        out = io.StringIO()
+        with mock.patch('requests.get', side_effect=list(replies)) as get, mock.patch('data.time.sleep'), contextlib.redirect_stdout(out):
+            df = data.fetch_bars(symbol, kind)
+        self.urls, self.out = [c.args[0].split('/')[2] for c in get.call_args_list], out.getvalue()
+        return df
+
+    def test_yesterday_is_filled_and_nothing_else_changes(self):
+        df, full = self.fetch(yahoo(1), alpaca()), self.fetch(yahoo())
+        self.assertEqual((len(df), list(df.columns)), (10, list(full.columns)))
+        self.assertEqual(df.loc[ago(1)].tolist(), [101, 106, 99, 105, 2])
+        self.assertTrue(df.index.is_monotonic_increasing)
+        pd.testing.assert_frame_equal(df.drop(ago(1)), full.drop(ago(1)), check_freq=False)
+        import strategies
+        self.assertEqual(strategies.completed(df).index[-1], ago(1))
+
+    def test_alpaca_is_not_asked_when_yahoo_is_complete(self):
+        self.fetch(yahoo()); self.assertEqual(self.urls, ['query1.finance.yahoo.com'])
+
+    def test_stocks_never_use_alpaca(self):
+        self.fetch(yahoo(1), symbol='SPY', kind='stock'); self.assertEqual(self.urls, ['query1.finance.yahoo.com'])
+
+    def test_a_brief_failure_is_retried(self):
+        for first in (alpaca(status=429), requests.ConnectionError('x')):
+            self.assertEqual(len(self.fetch(yahoo(1), first, alpaca())), 10)
+
+    def test_if_alpaca_fails_the_day_stays_missing_and_the_run_says_so(self):
+        import strategies
+        for bad in (alpaca(status=500), requests.Timeout('x'), alpaca(n=2), alpaca(pair='BTC/USD'), alpaca(close=None)):
+            df = self.fetch(yahoo(1), bad, bad)
+            self.assertEqual(len(df), 9); self.assertIn('could not be filled', self.out)
+            self.assertTrue(strategies.completed(df).empty)             # so nothing trades on it
+
+    def test_a_longer_gap_is_left_alone(self):
+        import strategies
+        df = self.fetch(yahoo(1, 2)); self.assertEqual(len(self.urls), 1); self.assertTrue(strategies.completed(df).empty)
+
+    def test_a_failed_yahoo_download_is_not_replaced(self):
+        self.assertTrue(self.fetch(NS(status_code=500)).empty); self.assertEqual(len(self.urls), 1)
+
+
 if __name__ == '__main__':
     unittest.main()

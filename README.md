@@ -26,7 +26,7 @@ alpaca-options-agent/
 │   ├── regime.py          names the market type for each coin
 │   ├── strategies.py      the six buy/sell rules and the label each coin carries
 │   ├── strategy_results.py  profit or loss per strategy
-│   ├── data.py            daily price bars (stocks + crypto) via Yahoo
+│   ├── data.py            daily price bars from Yahoo (Alpaca fills a coin's missing day)
 │   ├── risk.py            the risk gates (sizing, caps, daily-loss halt)
 │   ├── journal.py         per-account decision journal (activity*.csv / ACTIVITY*.md)
 │   ├── mcp_client.py      talks to Alpaca THROUGH the MCP server (orders, positions)
