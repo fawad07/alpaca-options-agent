@@ -108,7 +108,7 @@ class Base(unittest.TestCase):
         async def no_sleep(_):
             return None
         for target, value in (('ledger._DIR', self.tmp.name), ('report._DIR', self.tmp.name),
-                              ('capital._DIR', self.tmp.name),
+                              ('capital._DIR', self.tmp.name), ('journal._DIR', self.tmp.name),
                               ('capital.STATE_PATH', os.path.join(self.tmp.name, 'state.json')),
                               ('flatten.mcp_session', session), ('cashout.mcp_session', session),
                               ('fills.mcp_session', session), ('mcp_client.asyncio.sleep', no_sleep)):
