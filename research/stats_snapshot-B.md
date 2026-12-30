@@ -1,12 +1,12 @@
-# Stats snapshot — 2026-12-28 01:44
+# Stats snapshot — 2026-12-30 02:16
 
-- **Equity:** $99,658.91  ·  **Total P&L:** -341.09 (-0.34%)
-- **Realized:** $+2,617.05  ·  **Unrealized:** $-2,958.14  ·  **Cash:** $99,658.91
-- **Open positions:** 1
+- **Equity:** $99,275.50  ·  **Total P&L:** -724.50 (-0.72%)
+- **Realized:** $+2,617.05  ·  **Unrealized:** $-3,341.55  ·  **Cash:** $72,975.04
+- **Open positions:** 3
 - **Closed round-trips:** 33  (W 17 / L 16, win rate 52%, profit factor 1.19)
-- **Journal:** 992 rows · 141 market-hours cycles · 31 entries · 33 exits · 1182 signal-level gate blocks
-- **Equity path:** first $99,904 · peak $111,112 · trough $96,276 · last $99,659
-- **Window:** 2026-09-14 14:06 → 2026-12-25 15:00 ET
+- **Journal:** 1038 rows · 150 market-hours cycles · 33 entries · 33 exits · 1218 signal-level gate blocks
+- **Equity path:** first $99,904 · peak $111,112 · trough $96,276 · last $99,146
+- **Window:** 2026-09-14 14:06 → 2026-12-29 15:57 ET
 
 ## Closed round-trips
 | Contract | Buy | Sell | Return | P&L |
@@ -127,4 +127,6 @@
 2026-12-03 15:00  SELL 1.0x GOOGL261218P00285000 @ $5.95
 2026-12-03 15:00  SELL 1.0x GOOGL261218P00280000 @ $4.25
 2026-12-03 15:00  SELL 1.0x SPY261218P00701000 @ $2.45
+2026-12-28 22:00  BUY  8.550523x ETH/USD @ $1555.01
+2026-12-28 22:00  BUY  1786.001958x LINK/USD @ $7.50
 ```
