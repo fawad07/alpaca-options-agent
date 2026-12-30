@@ -1,12 +1,12 @@
-# Stats snapshot — 2026-12-26 01:29
+# Stats snapshot — 2026-12-30 02:07
 
-- **Equity:** $96,179.36  ·  **Total P&L:** -3,820.64 (-3.82%)
-- **Realized:** $+3,360.00  ·  **Unrealized:** $-7,180.64  ·  **Cash:** $17,649.36
+- **Equity:** $96,097.14  ·  **Total P&L:** -3,902.86 (-3.90%)
+- **Realized:** $+2,089.00  ·  **Unrealized:** $-5,991.86  ·  **Cash:** $89,632.14
 - **Open positions:** 5
-- **Closed round-trips:** 61  (W 26 / L 35, win rate 43%, profit factor 1.11)
-- **Journal:** 237 rows · 140 market-hours cycles · 87 entries · 77 exits · 423 signal-level gate blocks
-- **Equity path:** first $100,000 · peak $104,813 · trough $93,193 · last $96,179
-- **Window:** 2026-09-01 10:20 → 2026-12-25 15:00 ET
+- **Closed round-trips:** 63  (W 26 / L 37, win rate 41%, profit factor 1.06)
+- **Journal:** 246 rows · 148 market-hours cycles · 89 entries · 79 exits · 461 signal-level gate blocks
+- **Equity path:** first $100,000 · peak $104,813 · trough $93,193 · last $95,997
+- **Window:** 2026-09-01 10:20 → 2026-12-29 15:43 ET
 
 ## Closed round-trips
 | Contract | Buy | Sell | Return | P&L |
@@ -72,6 +72,8 @@
 | SPY270115P00717000 | $13.63 | $5.99 | -56.1% | $-764 |
 | QQQ270115P00665000 | $17.98 | $8.94 | -50.3% | $-904 |
 | MSFT270115P00440000 | $16.05 | $5.95 | -62.9% | $-1,010 |
+| SPY270115P00726000 | $11.10 | $4.06 | -63.4% | $-704 |
+| SPY270122P00726000 | $10.87 | $5.20 | -52.2% | $-567 |
 
 ## Full fill ledger
 ```
@@ -207,4 +209,9 @@
 2026-12-21 19:00  BUY  1.0x SPY270122P00730000 @ $10.39
 2026-12-21 20:01  BUY  1.0x SPY270122P00730000 @ $10.31
 2026-12-22 18:00  BUY  1.0x SPY270122P00726000 @ $10.87
+2026-12-28 17:00  SELL 1.0x SPY270115P00726000 @ $4.06
+2026-12-28 17:00  SELL 1.0x SPY270122P00726000 @ $5.20
+2026-12-28 17:00  BUY  1.0x SPY270129P00738000 @ $10.41
+2026-12-28 17:00  BUY  1.0x QQQ270129P00676000 @ $13.93
+2026-12-29 19:29  SELL 100.0x SPY @ $734.91
 ```
