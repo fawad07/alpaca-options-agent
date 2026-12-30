@@ -19,6 +19,7 @@ import os, sys, json, time, asyncio, datetime as dt
 from datetime import datetime
 import config as C
 import data as D
+import journal
 import live_gate as LG
 import signals as S
 import strategies as ST
@@ -361,6 +362,19 @@ async def run_live(account=None) -> dict:
         sold = [x for h, _, _ in handlers for x in getattr(h, 'sold', [])]
         problems += [x for h, _, _ in handlers for x in getattr(h, 'problems', [])]
 
+        # What Alpaca's stops sold, mostly between runs. Last, so a problem here can't affect a trade.
+        stopped = []
+        for h, _, ac in handlers:
+            if ac == 'crypto':
+                try:
+                    stopped = await h.stop_sales(s, *journal.last_look(acct_cfg.name))
+                except Exception as e:
+                    problems.append(f"⚠️ {journal.NOT_CHECKED}: {type(e).__name__}: {str(e)[:120]}")
+            for sym in getattr(h, 'vanished', []):
+                if _norm(sym) not in [coin for coin, _ in stopped]:
+                    problems.append(f"⚠️ {sym} left the account during this run and no stop sale was found: check Alpaca")
+        stopped = [text for _, text in stopped]
+
     # what each coin is doing (its label, or CASH), and a Discord message when its market type changes.
     # Runs after all trading is finished, so a problem here can't affect a trade.
     coin_note = ''
@@ -376,6 +390,9 @@ async def run_live(account=None) -> dict:
         parts.append("BOUGHT " + "; ".join(placed))
     if sold:
         parts.append("SOLD " + "; ".join(sold))
+    if stopped:
+        parts.append("STOP SOLD " + "; ".join(stopped))
+        print(f"  {parts[-1]}")
     if exits_n > len(sold):
         parts.append(f"closed {exits_n - len(sold)} position(s)")
     if not placed:
@@ -394,13 +411,15 @@ async def run_live(account=None) -> dict:
 
     # tell the user on Discord when the agent acted (bought / closed) or something went wrong.
     # no-op if DISCORD_WEBHOOK_URL isn't set, so this never breaks a run.
-    if placed or exits_n or problems:
+    if placed or exits_n or stopped or problems:
         import notify
         m = [f"🛡️ **Risk Gate · Account {acct_cfg.name}** ({'+'.join(acct_cfg.asset_classes)})"]
         if placed:
             m.append("🟢 Bought: " + "; ".join(placed))
         if sold:
             m.append("🔴 Sold: " + "; ".join(sold))
+        if stopped:
+            m.append("🛑 Sold by its stop at Alpaca: " + "; ".join(stopped))
         if exits_n > len(sold):
             m.append(f"🔴 Closed: {exits_n - len(sold)} position(s)")
         m += problems + notes
@@ -410,7 +429,7 @@ async def run_live(account=None) -> dict:
 
     return {'account': acct_cfg.name, 'assets': "+".join(acct_cfg.asset_classes),
             'equity': round(equity, 2), 'open_positions': rm.open_positions,
-            'new_trades': len(placed), 'exits': exits_n, 'market': 'open' if mkt else 'closed',
+            'new_trades': len(placed), 'exits': exits_n + len(stopped), 'market': 'open' if mkt else 'closed',
             'summary': "; ".join(parts) + coin_note}
 
 

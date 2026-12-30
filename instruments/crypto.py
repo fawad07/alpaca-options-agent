@@ -10,12 +10,13 @@ market-close when the target is hit). Verified live on account B (2026-09-12).
 """
 from __future__ import annotations
 import asyncio
+import datetime as dt
 from decimal import Decimal, ROUND_DOWN
 import config as C
 import strategies as ST
 from instruments.base import InstrumentHandler
 from mcp_client import (crypto_positions, buy_crypto, buy_orders, crypto_stop,
-                        open_crypto_orders, cancel_order, _norm, to_pair,
+                        open_crypto_orders, cancel_order, wait_filled, call, _rows, _norm, to_pair,
                         BrokerError)
 
 
@@ -124,23 +125,53 @@ class CryptoSpotHandler(InstrumentHandler):
                     for o in await open_crypto_orders(s, sym):
                         await cancel_order(s, o.get('id'))
                 except Exception as e:
-                    self.warn(f"{sym} NOT sold: could not cancel its stop: {str(e)[:160]}")
+                    if not await self.left(s, sym, rm):     # the stop may have just sold it
+                        self.warn(f"{sym} NOT sold: could not cancel its stop: {str(e)[:160]}")
                     continue
-                if not await self.sell(s, sym):     # still held → re-protected just below
+                if not await self.sell(s, sym, rm):     # if still held → re-protected just below
                     continue
                 gone.add(_norm(sym))
-                rm.open_positions -= 1
                 exits_n += 1
                 self.labels.pop(_norm(sym), None)
                 self.sold.append(f"{to_pair(sym)} [{label}] {plpc:+.0%}")
 
         # ensure every coin still held is covered by a stop, all of it
-        for p in await self.get_positions(s):
-            if _norm(p.get('symbol')) not in gone:  # Alpaca's list can lag behind a sale
-                await self._protect(s, p)
+        now = await self.get_positions(s)
+        for p in positions:                         # sold by its stop since this run started
+            if _norm(p['symbol']) not in gone | {_norm(x) for x in self.vanished + [q.get('symbol') for q in now]}:
+                self.vanished.append(p['symbol'])
+                rm.open_positions -= 1
+        for p in now:
+            if _norm(p.get('symbol')) not in gone | {_norm(x) for x in self.vanished}:  # the list can lag behind a sale
+                await self._protect(s, p, rm)
+        for sym in self.vanished:
+            self.labels.pop(_norm(sym), None)
         return exits_n
 
-    async def _protect(self, s, p) -> None:
+    async def stop_sales(self, s, since, said) -> list:
+        """What Alpaca's stops sold since `since`, as (coin, text), oldest first. Skips any already in `said`."""
+        def when(o):
+            return dt.datetime.fromisoformat(str(o.get('filled_at') or o.get('updated_at')).replace('Z', '+00:00'))
+        data = await call(s, 'get_orders', {'status': 'closed', 'direction': 'desc', 'limit': 500})
+        if not isinstance(data, (dict, list)):
+            raise BrokerError('unexpected order list')
+        orders = [o for o in _rows(data) if float(o.get('filled_qty') or 0) > 0]
+        out = []
+        for o in sorted((o for o in orders if o.get('side') == 'sell' and o.get('type') == 'stop_limit'
+                         and when(o) >= since), key=when):
+            coin, qty, price = _norm(o.get('symbol')), float(o['filled_qty']), float(o.get('filled_avg_price') or 0)
+            buy = max((b for b in orders if b.get('side') == 'buy' and _norm(b.get('symbol')) == coin
+                       and when(b) <= when(o)), key=when, default={})
+            text = f"{to_pair(coin)} [{(ST.read_id(buy.get('client_order_id')) or ('no label',))[0]}] {qty:.4f} @ ${price:,.2f}"
+            paid = float(buy.get('filled_avg_price') or 0)
+            if paid and price:
+                gain = (price - paid) * qty
+                text += f" ({price / paid - 1:+.1%}, about {'-' if gain < 0 else '+'}${abs(gain):,.2f})"
+            if not any(text in x for x in said):
+                out.append((coin, text))
+        return out
+
+    async def _protect(self, s, p, rm) -> None:
         """Put a stop under whatever part of this coin has none. Reports any part left without one."""
         sym, qty = p.get('symbol'), Decimal(str(p.get('qty') or 0))
         entry = float(p.get('avg_entry_price') or 0)
@@ -157,6 +188,8 @@ class CryptoSpotHandler(InstrumentHandler):
                 return
             free = min(bare, Decimal(str(p.get('qty_available') or 0))) if entry > 0 else Decimal(0)
             if not tiny(bare - free):
+                if await self.left(s, sym, rm):     # its stop sold it a moment ago
+                    return
                 why = 'its purchase price is missing' if entry <= 0 else "Alpaca hasn't released those coins yet"
                 self.warn(f"{sym}: NO STOP on {(bare - free).normalize():f} of {qty.normalize():f} (retry next run): {why}")
             if free <= 0:
@@ -166,6 +199,8 @@ class CryptoSpotHandler(InstrumentHandler):
             print(f"  PROTECT {sym}: no stop on {bare} of {qty} — placing stop_limit ${sp}→${slp}")
             await crypto_stop(s, to_pair(sym), _sell_qty(free), sp, slp)
         except Exception as e:                      # don't let one coin block the others
+            if await self.left(s, sym, rm):
+                return
             self.warn(f"{sym}: NO STOP IN PLACE on part or all of it (retry next run): {str(e)[:160]}")
 
     async def scan_and_enter(self, s, symbol, sig, price, rm):
@@ -181,28 +216,27 @@ class CryptoSpotHandler(InstrumentHandler):
         print(f"  {symbol}: [{label}] — BUY {plan['qty']:.4f} (~${plan['notional']:,.0f}) @ ~${price:,.2f}"
               f"  stop_limit ${plan['stop_price']:,.2f}→${plan['stop_limit_price']:,.2f}"
               f"  · sells {plan['sells']} (agent-managed)")
-        accepted = True
+        unsure, order = '', None
         try:
-            await buy_crypto(s, symbol, plan['qty'], ST.order_id(label, symbol, sig.get('day')))
+            order = await buy_crypto(s, symbol, plan['qty'], ST.order_id(label, symbol, sig.get('day')))
         except Exception as e:
             if 'client_order_id' in str(e).lower():     # Alpaca already has this buy: one per signal day
                 print(f"  {symbol}: {label} already bought this coin on this signal — waiting for a new day")
                 return None
-            print(f"  {symbol}: ⚠️ buy not confirmed — {str(e)[:160]}")
-            if not getattr(e, 'maybe_sent', True):
-                return None                         # definitely refused: nothing was bought
-            accepted = False                        # unsure (timeout): look for the coins below
+            if not getattr(e, 'maybe_sent', True):  # definitely refused: nothing was bought
+                self.warn(f"{symbol}: buy refused: {str(e)[:160]}")
+                return None
+            unsure = str(e)[:160]                   # a timeout: look for the coins below
         rm.count_buy(plan['notional'])              # sent, or maybe sent: it counts either way
         # wait for the buy to fill AND its qty to become available, then stop that qty
-        fqty, held, unread = 0.0, None, None
+        fqty, held = 0.0, None
         for _ in range(8):
             await asyncio.sleep(1.5)
             try:
                 held = next((p for p in await self.get_positions(s)
                              if _norm(p.get('symbol')) == _norm(symbol)), None)
-                unread = None
             except Exception as e:                  # one failed look must not lose the buy or its stop
-                unread = e
+                unsure = str(e)[:160]
                 continue
             if held:
                 fqty = float(held.get('qty_available') or 0)
@@ -214,15 +248,24 @@ class CryptoSpotHandler(InstrumentHandler):
                                   plan['stop_price'], plan['stop_limit_price'])
             except Exception as e:
                 self.warn(f"{symbol}: NO STOP IN PLACE (retry next run): {str(e)[:160]}")
-            if fqty < plan['qty'] * 0.99:
-                self.warn(f"{symbol}: only {fqty:g} of {plan['qty']:g} bought so far; any more gets its stop next run")
-        elif accepted:
-            self.warn(f"{symbol}: NO STOP yet, the coins have not arrived (retry next run)")
-        if not accepted and fqty <= 0:
-            if unread:
-                rm.open_positions += 1              # it may exist, so it takes a slot this run
-                raise BrokerError(f'the buy could not be confirmed, check Alpaca ({str(unread)[:80]})')
-            return None                             # never showed up — don't claim a buy
-        rm.open_positions += 1
+        got = float((held or {}).get('qty') or 0)   # what arrived, not what was ordered
+        if got <= 0 and isinstance(order, dict) and order.get('id'):    # not in the list: ask about the order
+            try:
+                got = float((await wait_filled(s, str(order['id']), timeout=0))['filled_qty'])
+            except Exception as e:
+                got = getattr(e, 'filled', 0.0)
+                if got <= 0 and getattr(e, 'dead', False):
+                    self.warn(f"{symbol}: NOT bought: {str(e)[:160]}")
+                    return None
+        rm.open_positions += 1                      # even if unconfirmed: it may exist, so it takes a slot
+        if got <= 0:
+            self.warn(f"{symbol}: buy sent but NOT confirmed, so it has no stop yet (checked again next run)"
+                      + (f": {unsure}" if unsure else ''))
+            return None
+        part = got < plan['qty'] * 0.99
+        if fqty <= 0:
+            self.warn(f"{symbol}: NO STOP yet, the coins aren't available yet (retry next run)")
+        elif part or fqty < got * 0.99:
+            self.warn(f"{symbol}: the stop covers {fqty:g} of {plan['qty']:g} ordered; any more gets its stop next run")
         self.labels[_norm(symbol)] = label
-        return f"{plan['qty']:.4f} {symbol} [{label}]"
+        return f"{f'{got:.4f} of ' if part else ''}{plan['qty']:.4f} {symbol} [{label}]"

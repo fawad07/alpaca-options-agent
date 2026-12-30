@@ -213,8 +213,10 @@ async def wait_filled(session, order_id: str, timeout: float = 30.0, poll: float
         if o and status == 'filled':
             return o
         if status in _DEAD or time.monotonic() >= deadline:
-            raise BrokerError(f'order not completely filled (status {status}, filled '
-                              f'{filled})', maybe_sent=True, order_id=order_id)
+            e = BrokerError(f'order not completely filled (status {status}, filled '
+                            f'{filled})', maybe_sent=True, order_id=order_id)
+            e.filled, e.dead = float(filled), status in _DEAD      # dead: no more of it can fill
+            raise e
         await asyncio.sleep(poll)
 
 

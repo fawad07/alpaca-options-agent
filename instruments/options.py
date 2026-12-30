@@ -9,9 +9,10 @@ from __future__ import annotations
 import re
 import datetime as dt
 import config as C
+import instruments.base as base
 from instruments.base import InstrumentHandler
 from mcp_client import (option_positions, find_atm_contract, option_premium,
-                        buy_option, BrokerError)
+                        buy_option, wait_filled)
 
 
 def _dte(expiration_date: str) -> int:
@@ -48,10 +49,7 @@ class OptionsHandler(InstrumentHandler):
 
     async def _close(self, s, sym, rm) -> int:
         """Close one position; 1 if it was really sold, 0 (reported) if not."""
-        if not await self.sell(s, sym):
-            return 0
-        rm.open_positions -= 1
-        return 1
+        return int(await self.sell(s, sym, rm))
 
     async def manage_exits(self, s, positions, rm) -> int:
         exits_n = 0
@@ -99,11 +97,26 @@ class OptionsHandler(InstrumentHandler):
               f"  ({sig['reason']})")
         try:
             res = await buy_option(s, c['symbol'], qty)
-        except BrokerError as e:
-            print(f"  {symbol}: ⚠️ buy not confirmed — {str(e)[:160]}")
+        except Exception as e:
+            if not getattr(e, 'maybe_sent', True):
+                self.warn(f"{symbol}: buy refused: {str(e)[:160]}")
+                return None
+            rm.open_positions += 1                  # it may exist, so it takes a slot this run
+            self.warn(f"{symbol}: buy sent but NOT confirmed, check Alpaca: {str(e)[:160]}")
             return None
         from agent import log            # lazy import avoids a circular import at load
         log({'symbol': symbol, 'contract': c['symbol'], 'qty': qty, 'premium': prem,
              'signal': sig, 'order_result': str(res)[:400], 'mode': 'LIVE_PAPER'})
+        got = qty                                   # an accepted order is not a buy yet: wait for the fill
+        try:
+            await wait_filled(s, str((res or {}).get('id')), timeout=base.FILL_WAIT)
+        except Exception as e:
+            got = int(getattr(e, 'filled', 0))
+            if not got and getattr(e, 'dead', False):
+                self.warn(f"{symbol}: NOT bought: {str(e)[:160]}")
+                return None
+            if got < qty:
+                self.warn(f"{symbol}: buy sent but only {got} of {qty} confirmed, check Alpaca" if got else
+                          f"{symbol}: buy sent but NOT confirmed, check Alpaca: {str(e)[:160]}")
         rm.open_positions += 1
-        return f"{qty}x {symbol} {right}"
+        return f"{got if got == qty else f'{got} of {qty}'}x {symbol} {right}" if got else None

@@ -276,7 +276,7 @@ class ErrorsDuringTrading(Case):
                 out = await super().call_tool(tool, args)
                 return self._err('timed out') if tool == 'place_crypto_order' and args['side'] == 'buy' else out
         r = self.go(Timeout(lambda t, n, b: t == 'get_all_positions' and b.buys), {'ETH/USD': ('UNCLEAR',)})
-        self.assertEqual(r['new_trades'], 0); self.assertRegex(r['summary'], 'ETH/USD.*could not be confirmed')
+        self.assertEqual(r['new_trades'], 0); self.assertRegex(r['summary'], 'ETH/USD.*NOT confirmed')
 
     def test_a_failed_sell_check_is_reported_and_nothing_is_bought(self):
         b = Flaky(lambda t, n, b: t == 'get_all_positions' and n == 3, positions=[TS.held('BTCUSD')])
@@ -629,6 +629,204 @@ class FlattenOldList(Case):
     def test_a_coin_that_really_is_still_held_is_a_failure(self):
         self.broker = self.Old(positions=[pos('BTCUSD', 1, 100, 100)], prices={'BTC/USD': 100}); self.broker.looks = 999
         out = run(flatten.execute(ACCT, fee_wait=0)); self.assertFalse(out['complete']); self.assertIn('BTCUSD', out['failed'][0])
+
+
+HELD = TS.held
+
+
+def filled_stop(sym, qty, price, when, **kw):
+    return {**stop(sym, qty), 'status': 'filled', 'filled_qty': str(qty), 'filled_avg_price': str(price), 'filled_at': when, **kw}
+
+
+class StopSales(Case):
+    """Alpaca's stops sell between runs. The next run must say so. The numbers are B's real sales on 2026-11-08."""
+    def book(self, *stops, **kw):
+        b = Broker(**kw)
+        b.buys = [{'symbol': c, 'side': 'buy', 'status': 'filled', 'filled_qty': q, 'filled_avg_price': p, 'filled_at': '2026-09-12T23:06:00Z', 'client_order_id': i}
+                  for c, q, p, i in (('ETH/USD', '5.26', '2524.27', 'rg-UNCLEAR-ETHUSD-20260911'), ('SOL/USD', '130.5', '101.86', 'x'))] + list(stops)
+        return b
+
+    def wrote(self, when, summary='no signal', equity='99000'):
+        import journal
+        journal.record({'timestamp_et': when, 'account': 'B', 'equity': equity, 'summary': summary})
+
+    ETH, SOL = filled_stop('ETH/USD', 5.248403, 2144.52, '2026-11-08T21:55:10Z'), filled_stop('SOL/USD', 130.251551, 86.32, '2026-11-08T21:55:20Z')
+
+    def test_both_are_reported_with_the_loss(self):
+        self.wrote('2026-11-08 15:19')                                          # New York time; the stops filled at 16:55
+        r = self.go(self.book(self.ETH, self.SOL))
+        for text in (r['summary'], self.sent[-1]):
+            self.assertIn('ETH/USD [UNCLEAR] 5.2484 @ $2,144.52 (-15.0%, about -$1,993.08)', text); self.assertIn('SOL/USD', text)
+        self.assertIn('STOP SOLD', r['summary']); self.assertEqual((r['exits'], r['new_trades']), (2, 0))
+
+    def test_an_older_one_is_not_reported_again(self):
+        self.wrote('2026-11-08 18:48'); r = self.go(self.book(self.ETH)); self.assertNotIn('STOP SOLD', r['summary']); self.assertEqual(r['exits'], 0)
+
+    def test_one_the_last_run_already_reported_is_not_repeated(self):
+        self.wrote('2026-11-08 15:19'); r = self.go(self.book(self.ETH))
+        self.wrote('2026-11-08 16:55', r['summary'])                            # it filled while that run was going
+        self.assertNotIn('STOP SOLD', self.go(self.book(self.ETH))['summary'])
+
+    def test_runs_that_could_not_check_do_not_hide_it(self):
+        self.wrote('2026-11-08 15:19')
+        r = self.go(Flaky(lambda t, n, b: t == 'get_orders')); self.assertIn('could not check for stop sales', r['summary'])
+        self.wrote('2026-11-08 17:00', r['summary']); self.wrote('2026-11-08 18:00', 'ERROR: x', equity='')
+        self.assertIn('STOP SOLD', self.go(self.book(self.ETH))['summary'])
+
+    def test_without_a_journal_only_the_last_day_counts(self):
+        now = dt.datetime.now(dt.timezone.utc)
+        new = filled_stop('ETH/USD', 1, 2000, (now - dt.timedelta(hours=2)).isoformat())
+        self.assertIn('STOP SOLD ETH/USD [UNCLEAR] 1.0000', self.go(self.book(self.SOL, new))['summary'])
+
+    def test_a_partly_used_stop_counts_what_it_sold(self):
+        self.wrote('2026-11-08 15:19')
+        part = {**self.ETH, 'status': 'canceled', 'filled_qty': '2', 'filled_at': None, 'updated_at': '2026-11-08T22:00:00Z'}
+        self.assertIn('ETH/USD [UNCLEAR] 2.0000', self.go(self.book(part))['summary'])
+
+    def test_unused_stops_and_the_agents_own_sales_are_not_stop_sales(self):
+        self.wrote('2026-11-08 15:19')
+        r = self.go(self.book({**self.ETH, 'status': 'canceled', 'filled_qty': '0'}, {**self.SOL, 'type': 'market'}))
+        self.assertNotIn('STOP SOLD', r['summary'])
+
+
+class StopRaces(Case):
+    """A stop fills just as the agent looks at the coin. That is a stop sale, not an alarm."""
+    WHEN = dt.datetime.now(dt.timezone.utc).isoformat()
+
+    def setUp(self):
+        super().setUp()
+        p = mock.patch('instruments.base.FILL_WAIT', 0); p.start(); self.addCleanup(p.stop)
+
+    def race(self, plpc, trigger):
+        class Race(Broker):
+            done = False
+
+            async def call_tool(self, tool, args):
+                if trigger(tool, args) and not self.done:
+                    self.done = True; self.stops, self.positions = [], []; self.buys.append(filled_stop('BTC/USD', 10, 85, StopRaces.WHEN))
+                    if tool != 'get_orders':
+                        return self._err('HTTP error 422: order is already in \\"filled\\" state')
+                if tool in ('place_crypto_order', 'close_position') and not self.positions:
+                    return self._err('HTTP error 404: position does not exist')
+                return await super().call_tool(tool, args)
+        b = Race(positions=[TS.held('BTCUSD', plpc)], bought=[('BTC/USD', 'rg-DIP-BTCUSD-20261220')]); b.stops = [stop('BTC/USD', 10)]
+        r = self.go(b)
+        self.assertNotIn('⚠️', r['summary']); self.assertIn('STOP SOLD BTC/USD [DIP]', r['summary'])
+        self.assertEqual((r['exits'], r['open_positions']), (1, 0)); self.assertIn('BTC=CASH', r['summary'])
+
+    def test_during_the_cancel(self):
+        self.race(-.2, lambda t, a: t == 'cancel_order_by_id')
+
+    def test_just_before_the_stop_check(self):
+        self.race(-.05, lambda t, a: t == 'get_orders' and a['status'] == 'open')
+
+    def test_just_before_the_stop_check_with_the_coins_still_reserved(self):
+        with mock.patch.object(TS, 'held', lambda sym, plpc=0.0: {**HELD(sym, plpc), 'qty_available': '0'}):
+            self.race(-.05, lambda t, a: t == 'get_orders' and a['status'] == 'open')
+
+    def test_a_coin_that_disappears_without_a_stop_sale_is_reported(self):
+        class Gone(Broker):
+            async def call_tool(self, tool, args):
+                if tool == 'cancel_order_by_id':
+                    self.stops, self.positions = [], []; return self._err('HTTP error 404: order not found')
+                return await super().call_tool(tool, args)
+        b = Gone(positions=[TS.held('BTCUSD', -.2)]); b.stops = [stop('BTC/USD', 10)]
+        self.assertIn('no stop sale was found', self.go(b)['summary'])
+
+    def test_just_before_the_sale(self):
+        self.race(-.2, lambda t, a: t == 'close_position')
+
+    def test_a_stop_that_cannot_be_cancelled_on_a_coin_still_held_is_an_alarm(self):
+        b = Flaky(lambda t, n, b: t == 'cancel_order_by_id', positions=[TS.held('BTCUSD', -.2)]); b.stops = [stop('BTC/USD', 10)]
+        self.assertIn('NOT sold', self.go(b)['summary'])
+
+
+class OnlyBoughtWhatFilled(Case):
+    def setUp(self):
+        super().setUp()
+        p = mock.patch('instruments.base.FILL_WAIT', 0); p.start(); self.addCleanup(p.stop)
+
+    def coin(self, filled):
+        class Part(Broker):
+            async def call_tool(self, tool, args):
+                out = await super().call_tool(tool, args)
+                if tool == 'place_crypto_order' and args['side'] == 'buy':
+                    self.positions = [{**TS.held('ETHUSD'), 'qty': str(filled), 'qty_available': str(filled)}] if filled else []
+                    for o in self.orders.values():
+                        o.update(status='new', filled_qty=str(filled))
+                return out
+        return self.go(Part(), {'ETH/USD': ('UNCLEAR',)})
+
+    def test_a_coin_buy_that_never_fills_is_not_bought(self):
+        r = self.coin(0); self.assertNotIn('BOUGHT', r['summary']); self.assertRegex(r['summary'], '⚠️ ETH/USD.*NOT confirmed')
+        self.assertEqual((r['new_trades'], r['open_positions']), (0, 1)); self.assertTrue(any('NOT confirmed' in m for m in self.sent))   # it may still fill
+
+    def test_a_partly_filled_coin_buy_says_how_much(self):
+        r = self.coin(4); self.assertIn('BOUGHT 4.0000 of 133.3333 ETH/USD [UNCLEAR]', r['summary'])
+
+    def test_a_buy_alpaca_cancels_takes_no_slot(self):
+        class Dead(Broker):
+            async def call_tool(self, tool, args):
+                out = await super().call_tool(tool, args)
+                if tool == 'place_crypto_order' and args['side'] == 'buy':
+                    self.positions = []
+                    for o in self.orders.values():
+                        o.update(status='canceled', filled_qty='0')
+                return out
+        r = self.go(Dead(), {'ETH/USD': ('UNCLEAR',)}); self.assertIn('ETH/USD: NOT bought', r['summary']); self.assertEqual((r['new_trades'], r['open_positions']), (0, 0))
+        r, tries = self.option('rejected', '0'); self.assertIn('MSFT: NOT bought', r['summary']); self.assertEqual((r['new_trades'], r['open_positions']), (0, 4))
+
+    def test_a_refused_coin_buy_gives_the_reason(self):
+        class Refuses(Broker):
+            async def call_tool(self, tool, args):
+                if tool == 'place_crypto_order' and args['side'] == 'buy':
+                    return self._err('HTTP error 403: insufficient buying power')
+                return await super().call_tool(tool, args)
+        r = self.go(Refuses(), {'ETH/USD': ('UNCLEAR',)}); self.assertIn('ETH/USD: buy refused', r['summary'])
+        self.assertIn('insufficient buying power', self.sent[-1]); self.assertEqual(r['open_positions'], 0)
+
+    def option(self, status='filled', filled='4', error=None):
+        """Account A with four options held and buy signals on two more stocks."""
+        from instruments.options import OptionsHandler
+
+        class Options(Broker):
+            async def call_tool(self, tool, args):
+                if tool == 'place_option_order':
+                    self.calls.append(tool)
+                    if error:
+                        return self._err(error)
+                    self.orders['o'] = {'id': 'o', 'status': status, 'filled_qty': filled}
+                    return self._ok({'id': 'o', 'status': 'accepted'})
+                return await super().call_tool(tool, args)
+
+        async def contract(s, sym, *a):
+            return {'symbol': f'{sym}270129P00460000', 'expiration_date': f'{TODAY + dt.timedelta(days=30)}'}
+
+        async def premium(*a):
+            return 5.0
+        h = OptionsHandler(); b = Options(positions=[option(f'{s}270129P00100000') for s in ('SPY', 'QQQ', 'NVDA', 'AMZN')])
+        ranked = [(.9, h, 'option', s, {'direction': 'bear', 'reason': 't'}, 500.0) for s in ('MSFT', 'TSLA')]
+        with mock.patch('instruments.options.find_atm_contract', contract), mock.patch('instruments.options.option_premium', premium), \
+                mock.patch('agent.log'), mock.patch('agent._handlers', return_value=[(h, (), 'option')]), \
+                mock.patch('agent._ranked_signals', return_value=(ranked, [])):
+            return self.go(b, a=A), b.calls.count('place_option_order')
+
+    def test_a_filled_option_buy(self):
+        r, tries = self.option(); self.assertIn('BOUGHT 4x MSFT put', r['summary']); self.assertEqual((tries, r['open_positions'], r['new_trades']), (1, 5, 1))
+        self.assertNotIn('⚠️', r['summary'])
+
+    def test_an_uncertain_option_buy_is_reported_and_takes_the_last_slot(self):
+        for kw in ({'error': 'timed out'}, {'status': 'new', 'filled': '0'}):
+            with self.subTest(kw):
+                r, tries = self.option(**kw); self.assertNotIn('BOUGHT', r['summary']); self.assertRegex(r['summary'], '⚠️ MSFT.*NOT confirmed')
+                self.assertEqual((tries, r['open_positions'], r['new_trades']), (1, 5, 0))
+
+    def test_a_partly_filled_option_buy_says_how_many(self):
+        r, _ = self.option('new', '1'); self.assertIn('BOUGHT 1 of 4x MSFT put', r['summary']); self.assertEqual(r['new_trades'], 1)
+
+    def test_a_refused_option_buy_gives_the_reason_and_the_next_is_tried(self):
+        r, tries = self.option(error='HTTP error 403: insufficient buying power')
+        self.assertIn('MSFT: buy refused', r['summary']); self.assertEqual((tries, r['open_positions']), (2, 4))
 
 
 class HarvestGate(Base):

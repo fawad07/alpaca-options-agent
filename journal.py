@@ -11,6 +11,8 @@ always a visible record.
 """
 from __future__ import annotations
 import csv, os
+import datetime as dt
+from zoneinfo import ZoneInfo
 
 _DIR = os.path.dirname(__file__)
 LEGACY_FIELDS = ['timestamp_et', 'market', 'equity', 'open_positions',
@@ -27,6 +29,26 @@ def _paths(account: str):
     safe = account.replace('/', '-')
     return (os.path.join(_DIR, f'activity-{safe}.csv'),
             os.path.join(_DIR, f'ACTIVITY-{safe}.md'), FIELDS, account)
+
+
+NOT_CHECKED = 'could not check for stop sales'
+
+
+def last_look(account: str) -> tuple:
+    """(when, summaries): the start of the last run that could look for stop sales, and what it and any later
+    runs said. The last 24 hours if there is no such run."""
+    said = []
+    try:
+        with open(_paths(account)[0], newline='') as f:
+            rows = list(csv.DictReader(f))
+    except FileNotFoundError:
+        rows = []
+    for r in reversed(rows):
+        said.append(r.get('summary') or '')
+        if r.get('equity') and NOT_CHECKED not in said[-1]:        # no equity: that run failed
+            when = dt.datetime.strptime(r['timestamp_et'], '%Y-%m-%d %H:%M')
+            return when.replace(tzinfo=ZoneInfo('America/New_York')), said
+    return dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=1), said
 
 
 def record(row: dict) -> None:

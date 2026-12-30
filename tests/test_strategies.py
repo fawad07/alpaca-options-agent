@@ -57,7 +57,8 @@ class Broker(FakeBroker):
             self.buys.append({'symbol': args['symbol'], 'side': 'buy', 'status': 'filled', 'id': 'n', 'qty': args['qty'],
                               'filled_qty': args['qty'], 'filled_at': '2026-12-30T00:00:00Z', 'client_order_id': cid})
             self.positions.append({**pos(sym, float(args['qty']), 100, 100), 'unrealized_plpc': '0'})
-            return self._ok({'id': 'n', 'status': 'accepted'})
+            self.orders[cid] = {'id': cid, 'status': 'filled', 'filled_qty': args['qty'], 'filled_avg_price': '100'}
+            return self._ok({'id': cid, 'status': 'accepted'})
         return await super().call_tool(tool, args)
 
 
