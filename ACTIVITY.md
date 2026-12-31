@@ -3,12 +3,11 @@
 Auto-written by the agent on **every** cloud run. Proof it ran, and an
 honest record of what it decided — including days with no trades.
 
-- **Runs logged:** 253  (154 during market hours)
-- **Trades placed:** 90   ·   **Positions closed:** 81
+- **Runs logged:** 254  (155 during market hours)
+- **Trades placed:** 91   ·   **Positions closed:** 81
 
 | Time (ET) | Market | Equity | Open | New | Exits | What happened |
 |---|---|---|---|---|---|---|
-| 2026-12-15 10:00 | open | $103,597 | 5 | 0 | 0 | 2 signal(s) ranked but none opened (cap full / risk gate / no contract) |
 | 2026-12-15 11:00 | open | $104,268 | 5 | 0 | 0 | 2 signal(s) ranked but none opened (cap full / risk gate / no contract) |
 | 2026-12-15 12:00 | open | $104,007 | 5 | 0 | 0 | 2 signal(s) ranked but none opened (cap full / risk gate / no contract) |
 | 2026-12-15 13:00 | open | $104,546 | 5 | 0 | 0 | 2 signal(s) ranked but none opened (cap full / risk gate / no contract) |
@@ -68,4 +67,5 @@ honest record of what it decided — including days with no trades.
 | 2026-12-31 13:00 | open | $102,461 | 4 | 1 | 2 | BOUGHT 2x NVDA put; closed 2 position(s) |
 | 2026-12-31 14:00 | open | $102,371 | 4 | 0 | 0 | 4 signal(s) ranked but none opened (cap full / risk gate / no contract) |
 | 2026-12-31 15:00 | open | $101,604 | 4 | 0 | 0 | 4 signal(s) ranked but none opened (cap full / risk gate / no contract) |
+| 2026-12-31 15:29 | open | $101,155 | 5 | 1 | 0 | BOUGHT 1x MSFT put |
 
