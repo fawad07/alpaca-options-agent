@@ -3,12 +3,11 @@
 Auto-written by the agent on **every** cloud run. Proof it ran, and an
 honest record of what it decided — including days with no trades.
 
-- **Runs logged:** 250  (151 during market hours)
-- **Trades placed:** 89   ·   **Positions closed:** 79
+- **Runs logged:** 251  (152 during market hours)
+- **Trades placed:** 90   ·   **Positions closed:** 81
 
 | Time (ET) | Market | Equity | Open | New | Exits | What happened |
 |---|---|---|---|---|---|---|
-| 2026-12-14 14:00 | open | $103,277 | 5 | 0 | 0 | 3 signal(s) ranked but none opened (cap full / risk gate / no contract) |
 | 2026-12-14 15:00 | open | $103,261 | 5 | 1 | 1 | BOUGHT 1x SPY put; closed 1 position(s) |
 | 2026-12-15 08:51 | closed | — | — | 0 | 0 | market closed — no action |
 | 2026-12-15 10:00 | open | $103,597 | 5 | 0 | 0 | 2 signal(s) ranked but none opened (cap full / risk gate / no contract) |
@@ -68,4 +67,5 @@ honest record of what it decided — including days with no trades.
 | 2026-12-30 15:00 | open | $98,910 | 5 | 0 | 0 | 5 signal(s) ranked but none opened (cap full / risk gate / no contract) |
 | 2026-12-30 15:10 | open | $99,148 | 5 | 0 | 0 | 5 signal(s) ranked but none opened (cap full / risk gate / no contract) |
 | 2026-12-30 20:07 | closed | — | — | 0 | 0 | market closed — no action |
+| 2026-12-31 13:00 | open | $102,461 | 4 | 1 | 2 | BOUGHT 2x NVDA put; closed 2 position(s) |
 
