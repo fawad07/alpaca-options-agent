@@ -3,12 +3,11 @@
 Auto-written by the agent on **every** cloud run. Proof it ran, and an
 honest record of what it decided — including days with no trades.
 
-- **Runs logged:** 1086  (156 during market hours)
+- **Runs logged:** 1087  (156 during market hours)
 - **Trades placed:** 35   ·   **Positions closed:** 33
 
 | Time (ET) | Assets | Market | Equity | Open | New | Exits | What happened |
 |---|---|---|---|---|---|---|---|
-| 2026-12-29 08:25 | crypto | closed | $99,610 | 2 | 0 | 0 | 2 signal(s) ranked but none opened (cap full / risk gate / no contract); coins: BTC=CASH, ETH=UNCLEAR, PAXG=CASH, LINK=UNCLEAR |
 | 2026-12-29 13:00 | crypto | open | $99,438 | 2 | 0 | 0 | 2 signal(s) ranked but none opened (cap full / risk gate / no contract); coins: BTC=CASH, ETH=UNCLEAR, PAXG=CASH, LINK=UNCLEAR |
 | 2026-12-29 14:00 | crypto | open | $99,141 | 2 | 0 | 0 | 2 signal(s) ranked but none opened (cap full / risk gate / no contract); coins: BTC=CASH, ETH=UNCLEAR, PAXG=CASH, LINK=UNCLEAR |
 | 2026-12-29 15:00 | crypto | open | $99,110 | 2 | 0 | 0 | 2 signal(s) ranked but none opened (cap full / risk gate / no contract); coins: BTC=CASH, ETH=UNCLEAR, PAXG=CASH, LINK=UNCLEAR |
@@ -68,4 +67,5 @@ honest record of what it decided — including days with no trades.
 | 2026-12-31 23:00 | crypto | closed | $99,591 | 4 | 0 | 0 | 3 signal(s) ranked but none opened (cap full / risk gate / no contract); coins: BTC=UNCLEAR, ETH=UNCLEAR, PAXG=DOWNTREND, LINK=UNCLEAR |
 | 2027-01-01 00:00 | crypto | closed | $99,467 | 4 | 0 | 0 | 3 signal(s) ranked but none opened (cap full / risk gate / no contract); coins: BTC=UNCLEAR, ETH=UNCLEAR, PAXG=DOWNTREND, LINK=UNCLEAR |
 | 2027-01-01 01:00 | crypto | closed | $99,531 | 4 | 0 | 0 | 3 signal(s) ranked but none opened (cap full / risk gate / no contract); coins: BTC=UNCLEAR, ETH=UNCLEAR, PAXG=DOWNTREND, LINK=UNCLEAR |
+| 2027-01-01 02:00 | crypto | closed | $99,805 | 4 | 0 | 0 | 3 signal(s) ranked but none opened (cap full / risk gate / no contract); coins: BTC=UNCLEAR, ETH=UNCLEAR, PAXG=DOWNTREND, LINK=UNCLEAR |
 
