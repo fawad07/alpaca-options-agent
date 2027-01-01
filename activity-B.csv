@@ -1080,3 +1080,4 @@ timestamp_et,account,assets,market,equity,open_positions,new_trades,exits,summar
 2026-12-31 19:00,B,crypto,closed,99765.76,4,2,0,"BOUGHT 0.2697 BTC/USD [UNCLEAR]; 3.7353 PAXG/USD [DOWNTREND]; coins: BTC=UNCLEAR, ETH=UNCLEAR, PAXG=DOWNTREND, LINK=UNCLEAR"
 2026-12-31 19:16,B,crypto,closed,99732.16,4,0,0,"3 signal(s) ranked but none opened (cap full / risk gate / no contract); coins: BTC=UNCLEAR, ETH=UNCLEAR, PAXG=DOWNTREND, LINK=UNCLEAR"
 2026-12-31 20:00,B,crypto,closed,99671.85,4,0,0,"3 signal(s) ranked but none opened (cap full / risk gate / no contract); coins: BTC=UNCLEAR, ETH=UNCLEAR, PAXG=DOWNTREND, LINK=UNCLEAR"
+2026-12-31 21:00,B,crypto,closed,99423.75,4,0,0,"3 signal(s) ranked but none opened (cap full / risk gate / no contract); coins: BTC=UNCLEAR, ETH=UNCLEAR, PAXG=DOWNTREND, LINK=UNCLEAR"
