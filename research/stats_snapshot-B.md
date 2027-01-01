@@ -1,12 +1,12 @@
-# Stats snapshot — 2026-12-31 01:57
+# Stats snapshot — 2027-01-01 02:10
 
-- **Equity:** $100,973.21  ·  **Total P&L:** +973.21 (+0.97%)
-- **Realized:** $+2,617.05  ·  **Unrealized:** $-1,643.84  ·  **Cash:** $72,975.04
-- **Open positions:** 3
+- **Equity:** $99,414.83  ·  **Total P&L:** -585.17 (-0.59%)
+- **Realized:** $+2,617.05  ·  **Unrealized:** $-3,202.22  ·  **Cash:** $46,309.49
+- **Open positions:** 5
 - **Closed round-trips:** 33  (W 17 / L 16, win rate 52%, profit factor 1.19)
-- **Journal:** 1058 rows · 153 market-hours cycles · 33 entries · 33 exits · 1256 signal-level gate blocks
-- **Equity path:** first $99,904 · peak $111,112 · trough $96,276 · last $99,408
-- **Window:** 2026-09-14 14:06 → 2026-12-30 15:00 ET
+- **Journal:** 1082 rows · 156 market-hours cycles · 35 entries · 33 exits · 1285 signal-level gate blocks
+- **Equity path:** first $99,904 · peak $111,112 · trough $96,276 · last $99,596
+- **Window:** 2026-09-14 14:06 → 2026-12-31 15:00 ET
 
 ## Closed round-trips
 | Contract | Buy | Sell | Return | P&L |
@@ -129,4 +129,6 @@
 2026-12-03 15:00  SELL 1.0x SPY261218P00701000 @ $2.45
 2026-12-28 22:00  BUY  8.550523x ETH/USD @ $1555.01
 2026-12-28 22:00  BUY  1786.001958x LINK/USD @ $7.50
+2027-01-01 00:00  BUY  0.269686x BTC/USD @ $49351.69
+2027-01-01 00:00  BUY  3.735328x PAXG/USD @ $3575.61
 ```
