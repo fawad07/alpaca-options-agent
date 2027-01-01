@@ -3,12 +3,11 @@
 Auto-written by the agent on **every** cloud run. Proof it ran, and an
 honest record of what it decided — including days with no trades.
 
-- **Runs logged:** 1080  (156 during market hours)
+- **Runs logged:** 1081  (156 during market hours)
 - **Trades placed:** 35   ·   **Positions closed:** 33
 
 | Time (ET) | Assets | Market | Equity | Open | New | Exits | What happened |
 |---|---|---|---|---|---|---|---|
-| 2026-12-29 02:00 | crypto | closed | $100,066 | 2 | 0 | 0 | no signal — nothing actionable across options + crypto; coins: BTC=NO DATA, ETH=UNCLEAR, PAXG=NO DATA, LINK=UNCLEAR |
 | 2026-12-29 03:00 | crypto | closed | $99,770 | 2 | 0 | 0 | 2 signal(s) ranked but none opened (cap full / risk gate / no contract); coins: BTC=CASH, ETH=UNCLEAR, PAXG=CASH, LINK=UNCLEAR |
 | 2026-12-29 04:15 | crypto | closed | $99,835 | 2 | 0 | 0 | 2 signal(s) ranked but none opened (cap full / risk gate / no contract); coins: BTC=CASH, ETH=UNCLEAR, PAXG=CASH, LINK=UNCLEAR |
 | 2026-12-29 05:05 | crypto | closed | $99,805 | 2 | 0 | 0 | 2 signal(s) ranked but none opened (cap full / risk gate / no contract); coins: BTC=CASH, ETH=UNCLEAR, PAXG=CASH, LINK=UNCLEAR |
@@ -68,4 +67,5 @@ honest record of what it decided — including days with no trades.
 | 2026-12-31 18:00 | crypto | closed | $100,004 | 2 | 0 | 0 | 1 signal(s) ranked but none opened (cap full / risk gate / no contract); coins: BTC=CASH, ETH=UNCLEAR, PAXG=CASH, LINK=UNCLEAR |
 | 2026-12-31 19:00 | crypto | closed | $99,766 | 4 | 2 | 0 | BOUGHT 0.2697 BTC/USD [UNCLEAR]; 3.7353 PAXG/USD [DOWNTREND]; coins: BTC=UNCLEAR, ETH=UNCLEAR, PAXG=DOWNTREND, LINK=UNCLEAR |
 | 2026-12-31 19:16 | crypto | closed | $99,732 | 4 | 0 | 0 | 3 signal(s) ranked but none opened (cap full / risk gate / no contract); coins: BTC=UNCLEAR, ETH=UNCLEAR, PAXG=DOWNTREND, LINK=UNCLEAR |
+| 2026-12-31 20:00 | crypto | closed | $99,672 | 4 | 0 | 0 | 3 signal(s) ranked but none opened (cap full / risk gate / no contract); coins: BTC=UNCLEAR, ETH=UNCLEAR, PAXG=DOWNTREND, LINK=UNCLEAR |
 
