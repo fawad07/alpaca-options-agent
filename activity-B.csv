@@ -1100,3 +1100,4 @@ timestamp_et,account,assets,market,equity,open_positions,new_trades,exits,summar
 2027-01-01 12:00,B,crypto,closed,99823.92,4,0,0,"3 signal(s) ranked but none opened (cap full / risk gate / no contract); coins: BTC=UNCLEAR, ETH=UNCLEAR, PAXG=DOWNTREND, LINK=UNCLEAR"
 2027-01-01 13:00,B,crypto,closed,100159.71,4,0,0,"3 signal(s) ranked but none opened (cap full / risk gate / no contract); coins: BTC=UNCLEAR, ETH=UNCLEAR, PAXG=DOWNTREND, LINK=UNCLEAR"
 2027-01-01 14:00,B,crypto,closed,99942.4,4,0,0,"3 signal(s) ranked but none opened (cap full / risk gate / no contract); coins: BTC=UNCLEAR, ETH=UNCLEAR, PAXG=DOWNTREND, LINK=UNCLEAR"
+2027-01-01 15:00,B,crypto,closed,99837.31,4,0,0,"3 signal(s) ranked but none opened (cap full / risk gate / no contract); coins: BTC=UNCLEAR, ETH=UNCLEAR, PAXG=DOWNTREND, LINK=UNCLEAR"
